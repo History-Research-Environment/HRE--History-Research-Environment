@@ -24,7 +24,8 @@ package hre.gui;
  * 			  2021-09-27 Removed code for server login; disallowed remote copy (D Ferguson)
  * v0.01.0027 2022-02-26 Modified to use the NLS version of HGlobal (D Ferguson)
  * v0.03.0031 2023-11-16 Slight screen layout revision (D Ferguson)
- * 			  2024-11-30 Replace JoptionPane 'null' locations with 'contents' (D Ferguson)
+ * 			  2024-11-30 Replace JOptionPane 'null' locations with 'contents' (D Ferguson)
+ * v0.05.0034 2026-11-07 Use new Project ame as default new filename (D Ferguson)
  *************************************************************************************/
 
 import java.awt.Color;
@@ -78,7 +79,7 @@ import net.miginfocom.swing.MigLayout;
 /**
  * Project CopyAs
  * @author R Thompson
- * @version v0.03.0031
+ * @version v0.05.0034
  * @since 2019-02-12
  */
 
@@ -243,7 +244,7 @@ public class HG0408ProjectCopyAs extends HG0450SuperDialog {
 				btn_Browse1.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
 				HG0577FileChooser chooseFile =
 						new HG0577FileChooser(pointProHand.pointLibraryBusiness.
-								setUpFileOpenChooser(HGlobal.pathHRElocation,HGlobal.defDatabaseEngine));
+								setUpFileOpenChooser(HGlobal.pathHRElocation, "", HGlobal.defDatabaseEngine)); //$NON-NLS-1$
 
 				chooseFile.setModalityType(ModalityType.APPLICATION_MODAL);
 				Point xy = btn_Browse1.getLocationOnScreen();      // Gets browse button location on screen
@@ -296,7 +297,7 @@ public class HG0408ProjectCopyAs extends HG0450SuperDialog {
             		}
             		else {txt_toProjectName.setBackground(UIManager.getColor("TextField.selectionBackground")); //$NON-NLS-1$
             			  txt_toProjectName.setForeground(UIManager.getColor("TextField.selectionForeground")); //$NON-NLS-1$
-            			  if (HGlobal.copytoFilename != "" ) btn_Copy.setEnabled(true); 	                    				   //$NON-NLS-1$
+            			  if (HGlobal.copytoFilename != "" ) btn_Copy.setEnabled(true); 	                  	//$NON-NLS-1$
             			  	else btn_Copy.setEnabled(false);
             		}
             	}
@@ -308,10 +309,10 @@ public class HG0408ProjectCopyAs extends HG0450SuperDialog {
 			@Override
 			public void actionPerformed(ActionEvent arg0) {
 				btn_Browse2.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-				// Use the saved from Folder path as suggested to Folder
+				// Use the name saved from Folder path as suggested to Folder
 				HG0577FileChooser chooseFile =
 						new HG0577FileChooser(pointProHand.pointLibraryBusiness.
-								setUpFileOpenChooser(HGlobal.pathProjectFolder,HGlobal.defDatabaseEngine));
+								setUpFileOpenChooser(HGlobal.pathProjectFolder, copytoProjectName, HGlobal.defDatabaseEngine));
 
 				chooseFile.setModalityType(ModalityType.APPLICATION_MODAL);
 				Point xy = btn_Browse2.getLocationOnScreen();      // Gets Browse2 button location on screen

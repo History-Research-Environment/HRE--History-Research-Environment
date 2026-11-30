@@ -84,6 +84,7 @@ package hre.bila;
  *			  2024-12-10 - Updated name table for Person VP (N. Tolleshaug)
  * v0.05.0033 2026-03-09 - Translation of 'No recorded Father/mother' (D Ferguson)
  * 			  2026-05-12 - Line 2707 to fix Issue 33.08 duplicate events (N. Tolleshaug)
+ * v0.05.0034 2026-11-08 - 34.39 Handle null partner entry in partner table (D Ferguson)
  *********************************************************************************
  * NOTE 1 - Not implemented handling of missing birth date line 1023
  * NOTE 2 - line 2996 findLocationWithImage() always return false???
@@ -109,11 +110,12 @@ import hre.gui.HG0530ViewLocation;
 import hre.gui.HG0530ViewPeople;
 import hre.gui.HGlobal;
 import hre.gui.HGlobalCode;
+import hre.nls.HGlobalMsgs;
 
 /**
  * class ViewpointHandler
  * @author Nils Tolleshaug
- * @version v0.05.0033
+ * @version v0.05.0034
  * @since 2019-12-20
  */
 public class HBViewPointHandler extends HBBusinessLayer {
@@ -1879,13 +1881,13 @@ class ViewPeopleData extends HBBusinessLayer {
 			if (parentCode > 0)	{
 				parentTable[0][1] = fatherName;
 				if (fatherName.trim().equals("---")) {
-					parentTable[0][1] = "  No father recorded";
+					parentTable[0][1] = "  " + HGlobalMsgs.Text_11;	// No recorded Father
 					parentTable[0][2] = "  Not valid";
 				}
 
 				parentTable[1][1] = motherName;
 				if (motherName.trim().equals("---")) {
-					parentTable[1][1] = "  No mother recorded";
+					parentTable[1][1] = "  " + HGlobalMsgs.Text_12;	// No recorded Mother
 					parentTable[1][2] = "  Not valid";
 				}
 			}
@@ -2198,7 +2200,14 @@ class ViewPeopleData extends HBBusinessLayer {
 			if (personPID == secPartner) {
 				partnerPID = priPartner;
 			}
-			try {
+		// Test for null partnerPID - if so, return null entries in relativesGS0Table
+			if (partnerPID == null_RPID) {
+				relativesGS0Table[i+1][0] = HGlobalMsgs.Text_21;	// No name recorded
+				relativesGS0Table[i+1][1] = " ???";
+				relativesGS0Table[i+1][2] = " ?";
+				relativesGS0Table[i+1][3] = " ???? - ????";
+			}
+			else try {
 				relativesGS0Table[i+1][0]  = pointLibraryResultSet.exstractPersonName(partnerPID, personStyle, dataBaseIndex);
 				selectString = setSelectSQL("*", personTable,"PID = " + partnerPID);
 				//System.out.println("Partner PID: " +  partnerPID);
@@ -2632,10 +2641,10 @@ class ViewPeopleData extends HBBusinessLayer {
 					//System.out.println(" Event list: " + selectPersonPID + "/" + eventPID + "/" + eventRole);
 					events = new Object[7];
 					bestImageRPID = eventSelected.getLong("BEST_IMAGE_RPID");
-			// Mark events with image		
+			// Mark events with image
 					if (bestImageRPID != null_RPID) image = "*";
 					else image = "";
-					
+
 					locationName_RPID = eventSelected.getLong("EVNT_LOCN_RPID");
 					eventNumber = eventSelected.getInt("EVNT_TYPE");
 					eventRole = eventSelected.getInt("PRIM_ASSOC_ROLE_NUM");
@@ -2730,7 +2739,7 @@ class ViewPeopleData extends HBBusinessLayer {
 						events[4] = "" + pointLibraryResultSet.calculateAge(eventHDatePID,
 												selectPersonPID, dataBaseIndex);
 						events[5] = pointLibraryResultSet.exstractSortString(sortHDatePID, dataBaseIndex);
-						
+
 				// record event PID table indexed by table position.
 						events[6] = eventSelected.getLong("PID");
 						eventCount++;

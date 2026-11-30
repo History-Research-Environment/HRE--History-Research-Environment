@@ -31,6 +31,7 @@ package hre.gui;
  * v0.03.0031 2024-02-18 Clear Person Recents list when opening project (D Ferguson)
  * 			  2024-11-29 Replace JoptionPane 'null' locations with 'contents' (D Ferguson)
  * v0.04.0032 2026-01-02 Logged catch block actions (D Ferguson)
+ * v0.05.0034 2026-11-16 Remove Project Summary button as full data can't be provided (D Ferguson)
  ********************************************************************************************/
 
 import java.awt.Component;
@@ -80,7 +81,7 @@ import net.miginfocom.swing.MigLayout;
 /**
  * Project Open
  * @author R Thompson
- * @version v0.03.0032
+ * @version v0.05.0034
  * @since 2019-02-22
  */
 
@@ -180,11 +181,6 @@ public class HG0402ProjectOpen extends HG0450SuperDialog {
 		JLabel lbl_ProjectFileData = new JLabel();
 		contents.add(lbl_ProjectFileData, "cell 1 8"); //$NON-NLS-1$
 
-		JButton btn_Summary = new JButton(HG0402Msgs.Text_37);
-		btn_Summary.setEnabled(false);
-		btn_Summary.setToolTipText(HG0402Msgs.Text_38);
-		contents.add(btn_Summary, "cell 0 9"); 		//$NON-NLS-1$
-
 		JButton btn_Cancel = new JButton(HG0402Msgs.Text_40);
 		btn_Cancel.setToolTipText(HG0402Msgs.Text_41);
 		contents.add(btn_Cancel, "cell 1 9, align right, gapx 20, tag cancel"); //$NON-NLS-1$
@@ -243,7 +239,7 @@ public class HG0402ProjectOpen extends HG0450SuperDialog {
 				// parameters setup as   HG0577FileChooser("Select", "HRE files (*.db)", "hre", null, null, 1);
  				HG0577FileChooser chooseFile =
 						new HG0577FileChooser(pointProHand.pointLibraryBusiness.
-								setUpFileOpenChooser(HGlobal.pathHRElocation,HGlobal.defDatabaseEngine));
+								setUpFileOpenChooser(HGlobal.pathHRElocation, "", HGlobal.defDatabaseEngine));  //$NON-NLS-1$
 
 				chooseFile.setModalityType(ModalityType.APPLICATION_MODAL);
 				Point xy = btn_LocalBrowse.getLocationOnScreen();      // Gets browse button location on screen
@@ -266,31 +262,6 @@ public class HG0402ProjectOpen extends HG0450SuperDialog {
 					selectedProject = HGlobal.chosenFilename;
 					newProject = true;
 				}
-			}
-		});
-
-		btn_Summary.addActionListener(new ActionListener() {
-			// Displays properties of the Selected Project
-			@Override
-			public void actionPerformed(ActionEvent arg0) {
-                int[] selectedRow = table_Projects.getSelectedRows();
-                String [][] summaryData = null;
-				for (int i = 0; i < selectedRow.length; i++) {
-					String selectedProjectName = (String) table_Projects.getValueAt(selectedRow[i], 0);
-					try {
-						summaryData = pointProHand.getSummaryUserProjectAction(selectedProjectName);
-					} catch (HBException hbe) {
-						JOptionPane.showMessageDialog(contents, HG0402Msgs.Text_51 						// Open project summar error
-								+  hbe.getMessage(), HG0402Msgs.Text_52,JOptionPane.ERROR_MESSAGE);		// Project Open
-					}
-				}
-				if (summaryData != null) {
-					HG0414ProjectSummary summscreen = new HG0414ProjectSummary(summaryData);
-					summscreen.setModalityType(ModalityType.APPLICATION_MODAL);
-					Point xy = btn_Summary.getLocationOnScreen();          	  // Gets Summary button location on screen
-					summscreen.setLocation(xy.x + 50, xy.y);     			  // Sets screen top-left corner relative to that
-					summscreen.setVisible(true);
-				} else if (HGlobal.writeLogs) HB0711Logging.logWrite("ERROR: in HG042 null Summary data"); //$NON-NLS-1$
 			}
 		});
 
@@ -422,7 +393,6 @@ public class HG0402ProjectOpen extends HG0450SuperDialog {
 					lbl_ProjectFileData.setVisible(true);
 					lbl_LocationData.setText((String)table_Projects.getValueAt(selectedRow[i], 2));
 					lbl_LocationData.setVisible(true);
-					btn_Summary.setEnabled(true);
 					btn_Open.setEnabled(true);
 				}
 			}

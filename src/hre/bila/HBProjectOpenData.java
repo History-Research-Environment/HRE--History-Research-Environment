@@ -73,6 +73,7 @@ package hre.bila;
  * 			  2026-04-09 - Added methods to update FocusPersonPID (N. Tolleshaug)
  * v0.05.0034 2026-08-06 - Updated for new HBRelationsHandler (D Ferguson)
  * 			  2026-09-01 - Test DB build not for new empty projects (N. Tolleshaug)
+ * 			  2026-11-27 - Handle T126 - Dataset name and comment (N. Tolleshaug)
  ********************************************************************************************/
 
 import java.awt.Container;
@@ -155,6 +156,9 @@ public class HBProjectOpenData {
 	// If true, use display-type Name Styles; else use standard (translated) Texts
 	boolean selectStyleNamesControl = false;
     private HashMap<Integer,Long> personMapPID;
+    // Dataset
+    String dataSetName;
+    String dataSetComment;
 
  /**
  * Pointers to Viewpoints containers
@@ -822,6 +826,10 @@ public class HBProjectOpenData {
 				projectDatabaseName = projectTableRS.getString("PROJECT_NAME");
 				importedProject = projectTableRS.getBoolean("IS_IMPORTED");
 				focusPersonPID = projectTableRS.getLong("FOCUS_PER_PID");
+			    dataSetName = projectTableRS.getString("DATASET_NAME");
+			    dataSetComment = pointHREmemo.readMemo(projectTableRS.getLong("DCOMMENT_RPID"));
+			    if (HGlobal.DEBUG) 
+			    	System.out.println("\nDataset info: " + dataSetComment.replaceAll("(.{100})", "$1\r"));
 				projectTableRS.close();
 			} catch (SQLException sqle) {
 				if (HGlobal.DEBUG) 

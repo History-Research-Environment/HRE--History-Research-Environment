@@ -56,6 +56,8 @@ package hre.bila;
  * 			  2026-07-14 Add getProjectTableCounts to collect table sizes for Project Summary (D Ferguson)
  * 		  	  2026-08-14 Updated new project to database build 2026.8.10 (N. Tolleshaug)
  * 			  2026-08-31 Updated for T404 pre neame database build 2026.8.10 (N. Tolleshaug)
+ * 			  2026-11-30 Applied fixes for Claude issues A4, C6, & D (D Ferguson)
+ * 			  2026-11-30 Updated error handling  backupProjectAction( - (N. Tolleshaug)
  * ***************************************************************************************
  * NOTE 01 - Copy As action - Error from accessing a "No Content" database is not
  * 			 handled correct. The "No Content" database is not released/closed
@@ -390,13 +392,9 @@ public class HBProjectHandler extends HBBusinessLayer {
 				return 2;
 
 		} catch(HBException hbe) {
-			if (HGlobal.DEBUG) {
-				System.out.println("New Project creation failed: " + hbe.getMessage());
-			}
-			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error New Project: " + hbe.getMessage());
-				HB0711Logging.printStackTraceToFile(hbe);
-			}
+			if (HGlobal.writeLogs)
+				HB0711Logging.logWrite("HBProjHandler Project creation failed " + hbe.getMessage());
+
 			if (hbe.getMessage().startsWith("ERR2")) {
 				return 5;
 			}
@@ -424,13 +422,9 @@ public class HBProjectHandler extends HBBusinessLayer {
 			String[] logonData = {projectSelected[5],"SA",""};
 			return openProjectAction(false, selectedProjectName, logonData);
 		} catch(HBException hbe) {
-			if (HGlobal.DEBUG) {
-				System.out.println("HBProjectHandler - openProjectAction - Open Project error: \n" + hbe.getMessage());
-			}
-			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("HBProjectHandler - Error in openProjectAction");
-				HB0711Logging.printStackTraceToFile(hbe);
-			}
+			if (HGlobal.writeLogs)
+				HB0711Logging.logWrite("HBProjectHandler - Error in openProjectAction " + hbe.getMessage());
+
 			return 2;
 		}
 	}
@@ -506,20 +500,13 @@ public class HBProjectHandler extends HBBusinessLayer {
 					return 0;
 
 		} catch(HBException hbe) {
-			if (HGlobal.DEBUG) 
-				System.out.println(" HBProjectHandler - openProjectLocal/Remote - Open project error: \n"
-															+ hbe.getMessage());	
-			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("HBProjectHandler - HBE Error in openProjecLocal/Remote\n"
-						+ hbe.getMessage());
-			}
+			if (HGlobal.writeLogs)
+				HB0711Logging.logWrite("HBProjectHandler Error in openProjecLocal/Remote " + hbe.getMessage());
 			return 1;
 		} catch(SQLException sqle) {
-			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("HBProjectHandler - SQL error in openProjecLocal/Remote\n"
+			if (HGlobal.writeLogs)
+				HB0711Logging.logWrite("HBProjectHandler - SQL error in openProjecLocal/Remote "
 						+ sqle.getMessage());
-				HB0711Logging.printStackTraceToFile(sqle);
-			}
 			return 1;
 		}
 	}
@@ -541,25 +528,25 @@ public class HBProjectHandler extends HBBusinessLayer {
 	// Set boolean IS_OWNER in T131
 		updateTableInBase("T131_USER", "UPDATE", "SET IS_OWNER = TRUE WHERE PID = 1000000000000001", databaseIndex);
 
-	// Add LOCAL_TYPE to T168		
-		alterColumnInTable("T168_SENTENCE_SET","LOCAL_TYPE","SMALLINT", databaseIndex);	
-		
-	// Add PRPRI_NAME_RPID to T404_PARTNER		
-		alterColumnInTable("T404_PARTNER","PRPRI_NAME_RPID","BIGINT", databaseIndex);	
-		
-	// Add PRSEC_NAME_RPID to T404_PARTNER		
+	// Add LOCAL_TYPE to T168
+		alterColumnInTable("T168_SENTENCE_SET","LOCAL_TYPE","SMALLINT", databaseIndex);
+
+	// Add PRPRI_NAME_RPID to T404_PARTNER
+		alterColumnInTable("T404_PARTNER","PRPRI_NAME_RPID","BIGINT", databaseIndex);
+
+	// Add PRSEC_NAME_RPID to T404_PARTNER
 		alterColumnInTable("T404_PARTNER","PRSEC_NAME_RPID","BIGINT", databaseIndex);
-		
-	// Add PREF_NAME_RPID to T1450		
+
+	// Add PREF_NAME_RPID to T1450
 		alterColumnInTable("T450_EVNT","PREF_NAME_RPID","BIGINT" , databaseIndex);
-		
-	// Add PREF_NAME_RPID to T1451		
-		alterColumnInTable("T451_EVNT_ASSOC","PREF_NAME_RPID","BIGINT", databaseIndex);		
-		
+
+	// Add PREF_NAME_RPID to T1451
+		alterColumnInTable("T451_EVNT_ASSOC","PREF_NAME_RPID","BIGINT", databaseIndex);
+
 	// Update table 104_SCHEMA_DEFN with the HREdatabseBuild / After SQL updates
 		updateTableInBase("T104_SCHEMA_DEFN ", "UPDATE", "SET VERSION_NAME = '"
 				+ HGlobal.databaseBuild + "' WHERE PID = 1000000000000001;", databaseIndex);
-		
+
 		initiateDateFormat(3); // set initial date format	use index = 0 to 9
 
 		dateFormatSelect(); // set dateFormat index
@@ -616,13 +603,8 @@ public class HBProjectHandler extends HBBusinessLayer {
 			return 2;
 
 		} catch (HBException hbe) {
-			if (HGlobal.DEBUG) {
-				System.out.println("Error openBrowseAction database - Project name: " + hbe.getMessage());
-			}
-			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error openBrowseAction database");
-				HB0711Logging.printStackTraceToFile(hbe);
-			}
+			if (HGlobal.writeLogs)
+				HB0711Logging.logWrite("HBProjHandler Error openBrowseAction database " + hbe.getMessage());
 			return 4;
 		}
 	}
@@ -635,19 +617,16 @@ public class HBProjectHandler extends HBBusinessLayer {
  * @return true if userGUI shall dispose() window
  */
 	public int closeProjectAction(String selectedProjectName) {
-		if (HGlobal.DEBUG) {
+		if (HGlobal.DEBUG)
 			System.out.println("closeProjectAction() - Project: "  + selectedProjectName);
-		}
+
 		try {
 			// Find openProject index
 			int openProjectIndex = getOpenProjectByName(selectedProjectName);
-
 			int databaseIndex = HGlobal.openProjects.get(openProjectIndex).getOpenDatabaseIndex();
 
-			if (HGlobal.DEBUG) {
-				System.out.println("Open/database index: "
-						+ openProjectIndex + " / " + databaseIndex);
-			}
+			if (HGlobal.DEBUG)
+				System.out.println("Open/database index: " + openProjectIndex + " / " + databaseIndex);
 
 		// Close database connection - also close of all open windows
 			HGlobal.openProjects.get(openProjectIndex).closeDatabase(databaseIndex);
@@ -685,23 +664,17 @@ public class HBProjectHandler extends HBBusinessLayer {
 				try {
 	            	mainFrame.setSelectedOpenProject(HGlobalCode.pointOpenProjectByName(newActiveProject));
 					} catch (HBException hbe) {
-						System.out.println("Project Status: setSelectedOpenProject " +  newActiveProject);
-						hbe.printStackTrace();
+						if (HGlobal.writeLogs)
+							HB0711Logging.logWrite("HBProjHandler Error closeProjectAction " + hbe.getMessage());
 					}
-				}
-
+			}
 		// Now let HG0407ProjectClose or HG0405ProjectBackup set Active Project
 		// to 'none' if there are no projects left open
 			return 0;
 
 		} catch(HBException hbe) {
-			if (HGlobal.DEBUG) {
-				System.out.println("closeProjectAction - Close Project error: \n" + hbe.getMessage());
-			}
-			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("closeProjectAction - Close Project");
-				HB0711Logging.printStackTraceToFile(hbe);
-			}
+			if (HGlobal.writeLogs)
+				HB0711Logging.logWrite("HBProjHandler closeProjectAction - Close Project " + hbe.getMessage());
 			return 1;
 		}
 	}
@@ -731,7 +704,7 @@ public class HBProjectHandler extends HBBusinessLayer {
 			String deleteTracePath = projectSelected[2] + File.separator + projectSelected[1] + ".trace.db";
 
 		// ONLY if the database's server is this PC, do we ask whether to delete (cannot delete a remote project)
-			if (selectedServerName == HGlobal.thisComputer) {
+			if (selectedServerName.equals(HGlobal.thisComputer)) {
 				if (pointProjectDelete.keepDatabaseFile(deleteFilePath)) {
 					if (HGlobal.DEBUG) {
 						System.out.println("Selected database DELETED: " + deleteFilePath);
@@ -753,28 +726,21 @@ public class HBProjectHandler extends HBBusinessLayer {
 			// Update userAUX and write log entry
 			HB0744UserAUX.writeUserAUXfile();
 
-   // If the last closed project is deleted, set last closed to "";
+		// If the last closed project is deleted, set last closed to "";
 			if (HGlobal.lastProjectClosed.trim().equals(projectSelected[0].trim())) {
-				if (HGlobal.DEBUG) {
-					System.out.println("Last open project deleted: "
-															+ HGlobal.lastProjectClosed);
-				}
+				if (HGlobal.DEBUG)
+					System.out.println("Last open project deleted: " + HGlobal.lastProjectClosed);
 				HGlobal.lastProjectClosed = "";
 			}
 
-			if (HGlobal.writeLogs) {
+			if (HGlobal.writeLogs)
 				HB0711Logging.logWrite("Action: delete HG0410 Deleted: " + selectedProjectName);
-			}
+
 			return 0;
 
 		} catch(HBException hbe) {
-			if (HGlobal.DEBUG) {
-				System.out.println("Delete project failed: \n" + hbe.getMessage());
-			}
-			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("deleteProjectAction - delete failed");
-				HB0711Logging.printStackTraceToFile(hbe);
-			}
+			if (HGlobal.writeLogs)
+				HB0711Logging.logWrite("HBProjHandler deleteProjectAction - delete failed "+ hbe.getMessage());
 			return 3;
 		}
 	}
@@ -797,8 +763,8 @@ public class HBProjectHandler extends HBBusinessLayer {
 			selectIndex = getUserProjectByName(selectedProjectName);
 			String [] projectSelected = getUserProjectByIndex(selectIndex);
 
-		// If project open, then reject backup
-			if (isProjectNameOpen(projectSelected[0])) {
+		// If project open, then reject backup - called from close the project are closed
+			if (pointBackUp != null && isProjectNameOpen(projectSelected[0])) {
 				((HG0405ProjectBackup) pointBackUp).userInfoBackupProject(1, selectedProjectName, fileBackupPath);
 		// and close project
 				closeProjectAction(selectedProjectName);
@@ -808,18 +774,16 @@ public class HBProjectHandler extends HBBusinessLayer {
 			String dataBaseFilePath = projectSelected[2] + File.separator + projectSelected[1] + ".mv.db";
 			String databaseFileName = projectSelected[1] + ".mv.db";
 
-			if (HGlobal.DEBUG) {
+			if (HGlobal.DEBUG)
 				System.out.println("Database file name: " + databaseFileName);
-			}
 
 		// Create zip file
 			pointLibraryBusiness.createZipFile(dataBaseFilePath, fileBackupPath + ".hrez");
 
-			if (HGlobal.DEBUG) {
+			if (HGlobal.DEBUG)
 				System.out.println("HBProjectHandler - backupProjectAction():"
 						+ "\nFrom project: " + dataBaseFilePath
 						+ "\nTo: " + fileBackupPath + ".hrez");
-			}
 
 		// Save the Backup date/time - use the filename timestamp not the time 'now', to avoid confusion
 			projectSelected[6] = fileBackupPath.substring(fileBackupPath.length()-19);		// extract the date_time from the filename
@@ -827,12 +791,15 @@ public class HBProjectHandler extends HBBusinessLayer {
 			return 0;
 
 		} catch (HBException hbe) {
-			if (HGlobal.DEBUG) {
-				System.out.println("Backup project failed: \n" + hbe.getMessage());
-			}
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("backupProjectAction - backup failed");
+				HB0711Logging.logWrite("HBProjHandler backupProjectAction - backup failed " + hbe.getMessage());
 				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			return 2;
+		} catch (Exception exe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("HBProjHandler backupProjectAction - Illegal Project name " + exe.getMessage());
+				HB0711Logging.printStackTraceToFile(exe);
 			}
 			return 2;
 		}
@@ -851,15 +818,9 @@ public class HBProjectHandler extends HBBusinessLayer {
 			return 0;
 
 		} catch (HBException hbe) {
-			if (HGlobal.DEBUG) {
-				System.out.println("External folder backup project failed: \n" + hbe.getMessage());
-			}
-			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("externalBackupProjectAction - externalBackup failed");
-				HB0711Logging.printStackTraceToFile(hbe);
-			}
+			if (HGlobal.writeLogs)
+				HB0711Logging.logWrite("HBProjHandler externalBackupProjectAction - externalBackup failed "+ hbe.getMessage());
 			return 1;
-
 		}
 	}
 
@@ -895,13 +856,8 @@ public class HBProjectHandler extends HBBusinessLayer {
 
 			return 0;
 		} catch (HBException hbe) {
-			if (HGlobal.DEBUG) {
-				System.out.println("Restore project new failed: \n" + hbe.getMessage());
-			}
-			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("restoreProjectAction - restore new failed");
-				HB0711Logging.printStackTraceToFile(hbe);
-			}
+			if (HGlobal.writeLogs)
+				HB0711Logging.logWrite("HBProjHandler restoreProjectAction - restore new failed "+ hbe.getMessage());
 			return 2;
 		}
 	}
@@ -912,8 +868,7 @@ public class HBProjectHandler extends HBBusinessLayer {
  * @param fromBackupFilePath
  * @return - 0 if window shall be disposed
  */
-
-	public int restoreProjectActionSelect(String restoreProjectName,String fromBackupFilePath) {
+	public int restoreProjectActionSelect(String restoreProjectName, String fromBackupFilePath) {
 		int selectIndex;
 		try {
 		// Get project database file name
@@ -921,30 +876,22 @@ public class HBProjectHandler extends HBBusinessLayer {
 			String [] projectSelected = getUserProjectByIndex(selectIndex);
 
 		// If project open - reject delete.
-			if (isProjectNameOpen(projectSelected[0])) {
+			if (isProjectNameOpen(projectSelected[0]))
 				return 1;
-			}
 
 		// Get database file path
 			String toDatabaseRestoreFilePath = projectSelected[2] + File.separator + projectSelected[1] + ".mv.db";
-			String restorePath = projectSelected[2];
-			pointLibraryBusiness.extractZip(fromBackupFilePath,restorePath);
+			pointLibraryBusiness.extractZip(fromBackupFilePath, toDatabaseRestoreFilePath);
 
-			if (HGlobal.DEBUG) {
+			if (HGlobal.DEBUG)
 				System.out.println("HBProjectHandler - restoreProjectAction():"
 						+ "\nFrom backup: " + fromBackupFilePath
 						+ "\nTo location: " + toDatabaseRestoreFilePath);
-			}
 
 			return 0;
 		} catch (HBException hbe) {
-			if (HGlobal.DEBUG) {
-				System.out.println("Restore project failed: \n" + hbe.getMessage());
-			}
-			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("restoreProjectAction - restore failed");
-				HB0711Logging.printStackTraceToFile(hbe);
-			}
+			if (HGlobal.writeLogs)
+				HB0711Logging.logWrite("HBProjHandler restoreProjectAction - restore failed " +hbe.getMessage());
 			return 2;
 		}
 	}
@@ -960,21 +907,15 @@ public class HBProjectHandler extends HBBusinessLayer {
 			// perform the unzip and restore of files and folders
 			pointLibraryBusiness.extractZipFolder(restoreExtName, toFolder);
 
-			if (HGlobal.DEBUG) {
+			if (HGlobal.DEBUG)
 				System.out.println("HBProjectHandler - restoreExternalAction():"
 						+ "\nFrom zip file: " + restoreExtName
 						+ "\nTo location: " + toFolder);
-			}
 			return 0;
 
 		} catch (HBException hbe) {
-			if (HGlobal.DEBUG) {
-				System.out.println("Restore of external files failed: \n" + hbe.getMessage());
-			}
-			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("externaRestoreProjectAction - restore failed");
-				HB0711Logging.printStackTraceToFile(hbe);
-			}
+			if (HGlobal.writeLogs)
+				HB0711Logging.logWrite("HBProjHandler externaRestoreProjectAction - restore failed "+ hbe.getMessage());
 			return 1;
 		}
 	}
@@ -996,46 +937,35 @@ public class HBProjectHandler extends HBBusinessLayer {
 			}
 
 		// If project name already used ?
-			if (isProjectNameUsed(newProjectName,HGlobal.userProjects)) {
+			if (isProjectNameUsed(newProjectName,HGlobal.userProjects))
 				return 1;
-			}
 
 		// If project open - reject delete.
-			if (isProjectNameOpen(selectedProjectArray[0])) {
+			if (isProjectNameOpen(selectedProjectArray[0]))
 				return 2 ;
-			}
 
-			if (HGlobal.DEBUG) {
+			if (HGlobal.DEBUG)
 				System.out.println("Folder: " + selectedProjectArray[2]
 						+ "File name: " + selectedProjectArray[1]);
-			}
 
 		// Find database loc for H2 connect
 			String dataBaseFilePath = pointLibraryBusiness.getDatabaseFilePath(selectedProjectArray);
 
-			if (HGlobal.DEBUG) {
+			if (HGlobal.DEBUG)
 				System.out.println("Database file path: " + dataBaseFilePath);
-			}
 
 			if (pointLibraryResultSet.setDatabaseProjectName(newProjectName,dataBaseFilePath)) {
-
-		// Rename project in list of userProjects
+				// Rename project in list of userProjects
 				selectedProjectArray[0] = newProjectName;
-
-		// Update userAUX
+				// Update userAUX
 				HB0744UserAUX.writeUserAUXfile();
-				return 0; // removed openProjectAction(newProjectName);
+				return 0;
 			}
 			return 3;
 
 		} catch(HBException hbe) {
-			if (HGlobal.DEBUG) {
-				System.out.println("Project Rename failed: \n" + hbe.getMessage());
-			}
-			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("renameProjectAction - rename failed");
-				HB0711Logging.printStackTraceToFile(hbe);
-			}
+			if (HGlobal.writeLogs)
+				HB0711Logging.logWrite("HBProjHandler renameProjectAction - rename failed "+ hbe.getMessage());
 			return 3;
 		}
 	}
@@ -1056,17 +986,14 @@ public class HBProjectHandler extends HBBusinessLayer {
 		}
 		try {
 		// If project name already used ?
-			if (isProjectNameUsed(newProjectArray[0],HGlobal.userProjects)) {
+			if (isProjectNameUsed(newProjectArray[0],HGlobal.userProjects))
 				return 1;
-			}
 
 		// Check if copy to file exist
-			if (copyTo.exists()) {
+			if (copyTo.exists())
 				return 2;
-			}
 
 		// Check if database file is in use??
-
 		// Dump Project array
 			if (HGlobal.DEBUG) {
 				for (int i=0; i < 6;i++) {
@@ -1103,18 +1030,12 @@ public class HBProjectHandler extends HBBusinessLayer {
 				HB0744UserAUX.writeUserAUXfile();
 				return 0;
 			}
-
 			return 3;
 
 		} catch (HBException hbe) {
-			if (HGlobal.DEBUG) {
-				System.out.println("ERROR copyProjectAction:\n" + hbe.getMessage());
-			}
 			if (hbe.getMessage().contains("IOException")) {
-				if (HGlobal.writeLogs) {
-					HB0711Logging.logWrite("copyProjectProjectAction - copy rejected");
-					HB0711Logging.printStackTraceToFile(hbe);
-				}
+				if (HGlobal.writeLogs)
+					HB0711Logging.logWrite("HBProjHandler copyProjectProjectAction - copy failed "+ hbe.getMessage());
 				return 3;
 			}
 			if (HGlobal.DEBUG) {
@@ -1123,10 +1044,8 @@ public class HBProjectHandler extends HBBusinessLayer {
 						+ "\nCopy to: " + copyTo.getName()
 						+ "\nNew project: " + newProjectArray[0] );
 			}
-			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("copyProjectProjectAction - copy failed");
-				HB0711Logging.printStackTraceToFile(hbe);
-			}
+			if (HGlobal.writeLogs)
+				HB0711Logging.logWrite("HBProjHandler copyProjectProjectAction - copy failed"+ hbe.getMessage());
 			return 4;
 		}
 	}

@@ -24,6 +24,7 @@ package hre.gui;
  * v0.04.0032 2026-01-03 Logged catch block actions (D Ferguson)
  * 			  2026-01-22 Adjust debug ConsoleLog filename; set file checkbox on with DEBUG (D Ferguson)
  * v0.05.0033 2026-03-06 Add a 'Review the Help before proceeding' msg (D Ferguson)
+ * v0.05.0034 2026-11-07 Use new Project ame as default new filename (D Ferguson)
  ***************************************************************************************************/
 
 import java.awt.Color;
@@ -68,7 +69,7 @@ import net.miginfocom.swing.MigLayout;
 /**
  * TMGProject Import
  * @author R Thompson originally
- * @version v0.05.0033
+ * @version v0.05.0034
  * @since 2019-07-21
  */
 
@@ -264,7 +265,7 @@ public class HG0417TMGProjectImport extends HG0450SuperDialog {
 			public void actionPerformed(ActionEvent arg0) {
 				btn_Browse.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
 				HG0577FileChooser chooseFile = new HG0577FileChooser(pointToolHand.pointLibraryBusiness.
-						setUpFileOpenChooser(HGlobal.pathHRElocation,HGlobal.defDatabaseEngine));
+						setUpFileOpenChooser(HGlobal.pathHRElocation, newProjectName, HGlobal.defDatabaseEngine));
 
 				chooseFile.setModalityType(ModalityType.APPLICATION_MODAL);
 				Point xy = btn_Browse.getLocationOnScreen();       // Gets chooser button location on screen

@@ -19,6 +19,7 @@ package hre.dbla;
 * 			 2022-01-02 - Added new method requestTableRows (N. Tolleshaug)
 * v0.04.0032 2025-01-22 - Added test for database index = 0 problem (N. Tolleshaug)
 * 			 2025-03-22 - Modified test for database index = 0 problem (N. Tolleshaug)
+* v0.05.0034 2026-11-23 - Line 203 throw HDException HRE Build 34 Claude report 2026-11-21 (N. Tolleshaug)
 ****************************************************************************************/
 
 import java.sql.Connection;
@@ -191,12 +192,17 @@ public class HDDatabaseLayer {
 		try {
 			if (connectedDataBases.get(dbIndex) != null)
 				pointResultSet = connectedDataBases.get(dbIndex).requestSQLdata(updatedString);
-			else System.out.println(" HDDatabaseLayer Request ERROR!" + " \n Arraylist connected db's: " + connectedDataBases.size()
-																+ " DB index: " + dbIndex + "\n SQL: " + sqlSearchString);
-	        if (HGlobal.DEBUG)
-	        	System.out.println("HDDatabaseLayer - requestTableData\nDatabase path: "
-					+ connectedDataBases.get(dbIndex).getDatabaseConnectPath() + " \nRequest SQL: " + sqlSearchString);
-
+			else {
+				System.out.println(" HDDatabaseLayer Request ERROR!" + " \n Arraylist connected db's: " 
+							+ connectedDataBases.size() + " DB index: " + dbIndex + "\n SQL: " + sqlSearchString);
+				if (HGlobal.DEBUG)
+					System.out.println("HDDatabaseLayer - requestTableData\nDatabase path: "
+							+ connectedDataBases.get(dbIndex).getDatabaseConnectPath() 
+							+ " \nRequest SQL: " + sqlSearchString);
+				// C4 - HRE Build 34 Claude report 2026-11-21
+				throw new HDException("Database layer - requestTableData - SQL error - ResultSet == null");
+			}
+			
 	     // Adjust returned ResultSet according to setting in DatabaseAbstraction
 	        return HDDatabaseAbstraction.updateResultSet(pointResultSet);
 

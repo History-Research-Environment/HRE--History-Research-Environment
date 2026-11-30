@@ -58,7 +58,9 @@ public class HG0547AddEvent extends HG0547EditEvent {
 
 	// Get Name data 17.11.2024
 		nameData = pointWhereWhenHandler.getNameData();
-
+		//**************
+		btn_EventType.setEnabled(true); // Mod 16.11.2026 to enable change of role all add events
+		//*************'
 	// The following code updates the GUI from the selected event
 		int eventGroup = pointPersonHandler.pointLibraryResultSet.getEventGroup(eventNumber, dataBaseIndex);
 		if (eventGroup == 6)
@@ -105,7 +107,11 @@ public class HG0547AddEvent extends HG0547EditEvent {
 					HB0711Logging.logWrite("Action: in HG0547Add event: " + selectedEventNum + " role: " + selectedRoleNum); //$NON-NLS-1$ //$NON-NLS-2$
 				try {
 				// Check if data updated
-					if (locationElementUpdate || startDateOK || sortDateOK || memoEdited || changedLocationNameStyle) {
+					if (locationElementUpdate || changeEventType 
+											  || startDateOK 
+											  || sortDateOK 
+											  || memoEdited 
+											  || changedLocationNameStyle) {
 
 					// If eventGroup is Death or Burial, we need to set Living Flag = N
 						if (eventGroup == 5 || eventGroup == 9)	{	// death, burial groups
@@ -122,6 +128,11 @@ public class HG0547AddEvent extends HG0547EditEvent {
 							// Save the 2nd value (the 'N' value)
 							pointPersonHandler.setPersonFlagSetting(2, values[1]);
 						}
+						
+					// Update event type and role mod 16.11.2026 NTo
+						if (changeEventType)
+							pointWhereWhenHandler.
+									changeEventType(eventTablePID, selectedEventNum, selectedRoleNum);
 
 					//if update memo text
 						if (memoEdited)

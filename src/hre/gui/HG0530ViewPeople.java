@@ -34,12 +34,13 @@ package hre.gui;
  * 			  2023-09-24 If frame is full-screen don't do special size control code (D Ferguson)
  * v0.03.0031 2024-11-04 Ensure all data non-editable (D Ferguson)
  * 			  2024-11-04 Fix +/- buttons failing if screen maximised (D Ferguson)
- * 			  2024-12-01 Replace JoptionPane 'null' locations with 'contents' (D Ferguson)
+ * 			  2024-12-01 Replace JOptionPane 'null' locations with 'contents' (D Ferguson)
  * 			  2024-12-12 Make Names Alt.Type column biggger (D Ferguson)
  * v0.04.0032 2024-12-23 Fix initial over-packing of GUI losing the Names section (D Ferguson)
  * 			  2026-01-05 Log catch block and DEBUG actions (D Ferguson)
  * v0.05.0033 2026-03-16 Initiate ManagePerson with its screenID (not personVP screenID) (D Ferguson)
  * 			  2026-04-04 Remove Notepads sub-panel (D Ferguson)
+ * v0.05.0034 2026-11-07 Open Relatives Gen(0) by default when Relatives opened (D Ferguson)
  ***************************************************************************************/
 
 import java.awt.Color;
@@ -104,7 +105,7 @@ import net.miginfocom.swing.MigLayout;
  * Viewpoint for People with collapsing panels for People Viewpoint structure
  * @author originally bbrita on Sun Java forums c.2006; modified extensively since
  * @author for this version D Ferguson
- * @version v0.05.0033
+ * @version v0.05.0034
  * @since 2020-05-10
  */
 
@@ -130,6 +131,7 @@ public class HG0530ViewPeople extends HG0451SuperIntFrame implements MouseListen
     JTextField text01;
     String selfLifespan;
     private String vpProject; 		// to save Project name of this Viewpoint
+	JToggleButton button00;			// to allow Gen(0) default opening
 
 	String[] eventTableHeader;
 	Object[][] objEventData;
@@ -621,7 +623,7 @@ public class HG0530ViewPeople extends HG0451SuperIntFrame implements MouseListen
     	JLabel showGen = new JLabel(HG05300Msgs.Text_68);					// Click to show relevant generation:
     	JToggleButton buttonm2 = new JToggleButton(HG05300Msgs.Text_69);	// Gen(-2)
  		JToggleButton buttonm1 = new JToggleButton(HG05300Msgs.Text_70);	// Gen(-1)
-    	JToggleButton button00 = new JToggleButton(HG05300Msgs.Text_71);	// Gen(0)
+    	button00 = new JToggleButton(HG05300Msgs.Text_71);	// Gen(0)
  		JToggleButton buttonp1 = new JToggleButton(HG05300Msgs.Text_72);	// Gen(+1)
  		JToggleButton buttonp2 = new JToggleButton(HG05300Msgs.Text_73);	// Gen(+2)
  		// Layout the first row of the panel
@@ -1323,6 +1325,7 @@ public class HG0530ViewPeople extends HG0451SuperIntFrame implements MouseListen
  */
     private void togglePanelVisible(ActionPanel ap) {
         int index = getPanelIndex(ap);
+        if (index == 2) button00.doClick();	 // Open Gen(0) in Relatives sub-panel by default
         if(dataPanels[index].isShowing())
             dataPanels[index].setVisible(false);
         else

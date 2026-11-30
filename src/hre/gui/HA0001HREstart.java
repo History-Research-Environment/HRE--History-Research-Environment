@@ -37,6 +37,7 @@ package hre.gui;
  * 			  2025-12-16 Delete HG0568/HG0569Msgs, add HG0548Msgs in NLS list (D Ferguson)
  * v0.05.0033 2026-06-07 Stop HRE freezing if menu used before Welcome closed (D Ferguson)
  * 			  2026-06-11 Remove 'Opening last project' msg as shows too briefly to be read (D Ferguson)
+ * v0.05.0034 2026-11-24 Recognise "NB" OS language code as Norwegian (D Ferguson)
  **********************************************************************************************
  * NOTE - Special setting for user NTo for seed/sample files and help folders
  *********************************************************************************************/
@@ -120,7 +121,7 @@ import hre.nls.HGlobalMsgs;
 /**
  * HRE start code to initiate HRE system in Java
  * @author Nils Tolleshaug
- * @version v0.05.0033
+ * @version v0.05.0034
  * @since 2019-10-15
  **/
 
@@ -188,6 +189,8 @@ public class HA0001HREstart {
 		if (HGlobal.systemLanguage.endsWith("GB") |
 				HGlobal.systemLanguage.endsWith("AU") |
 				HGlobal.systemLanguage.endsWith("NZ")) HGlobal.nativeLanguage = "gb";
+		// Norwegian may be reported as nb so chnage to no
+		if (HGlobal.systemLanguage.endsWith("NB")) HGlobal.nativeLanguage = "no";
         if (HGlobal.DEBUG) System.out.println("Default GUI language: " + HGlobal.nativeLanguage);
 		// and then set the GUI language
 		setGUIlanguage();

@@ -43,6 +43,7 @@ package hre.gui;
  * v0.05.0033 2026-06-28 Add a default Locn style setting to the General panel (D Ferguson)
  *							(action on this combobox to be completed - see line 968)
  * v0.05.0034 2026-06-08 Update NLS (D Ferguson)
+ * 			  2026=11-26 Fix Claude-found bug A2 (D Ferguson)
  ********************************************************************************/
 
 import java.awt.Component;
@@ -111,7 +112,7 @@ import net.miginfocom.swing.MigLayout;
 /**
  * Define Events
  * @author D Ferguson
- * @version v0.05.0033
+ * @version v0.05.0034
  * @since 2022-04-20
  */
 public class HG0551DefineEvent extends HG0450SuperDialog {
@@ -1795,7 +1796,7 @@ public class HG0551DefineEvent extends HG0450SuperDialog {
 			for (int i = 0; i <  eventGroupNumbers.length; i++)
 				if ((int)eventTypeData[2] == eventGroupNumbers[i])
 					comboGroups.setSelectedIndex(i);
-			if (eventTypeData[3] == null || eventTypeData[3] == "") {				//$NON-NLS-1$
+			if (eventTypeData[3] == null || eventTypeData[3].equals("")) {				//$NON-NLS-1$
 				radio_Even.setText("1 EVEN, 2 TYPE " + text_EventName.getText().toUpperCase());	//$NON-NLS-1$
 				radio_Even.setSelected(true);
 				text_gedTag.setText("");			//$NON-NLS-1$

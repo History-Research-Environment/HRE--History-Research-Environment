@@ -22,9 +22,10 @@ package hre.tmgjava;
  *			  2024-11-25 - Convert "\\" usage to File.separator (D Ferguson)
  * v0.04.0032 2025-07-21 - Added tables for import of source A,M,S,R,U,W tables (N. Tolleshaug)
  *			  2026-01-14 - Log catch block msgs (D Ferguson)
- * v0.05.0032 2026-02-24 - Added HB0711Logging.logWrite("ACTION: in TMGloader loading XXXX tables");
+ * v0.05.0033 2026-02-24 - Added HB0711Logging.logWrite("ACTION: in TMGloader loading XXXX tables");
  * 			  2026-03-28 - Changed Action. to ACTION:(N. Tolleshaug)
  * 			  2026-06-02 - Modified TMG filenames to become case insensitive (N. Tolleshaug)
+ * v0.05.0034 2026-11-26 - Update of messages from PassSupport and D.dbf processing (N. Tolleshaug)
  *****************************************************************************************/
 
 import java.io.File;
@@ -63,23 +64,23 @@ public class TMGloader {
 	public TMGloader(TMGHREconverter pointConvert, String tmgBaseFolder, String tmgFileName) throws HCException  {
 		this.tmgBaseFolder = tmgBaseFolder;
 		this.tmgFileName = tmgFileName;
-		this.pointConvert = pointConvert;	
-		
+		this.pointConvert = pointConvert;		
 		
 	// Initiate list of filenames in TMG Project folder	
 		caseInsentivePointer = new CaseInsensitiveDirectoryIndex(new File(tmgBaseFolder));
 		
+		loadFileTMG(TMGtypes.DATA_SET);
 		baseFile = caseInsentivePointer.resolve(tmgFileName + "_" + TMGtypes.DATA_SET + ".dbf").getName();	
 		memoFile = caseInsentivePointer.resolve(tmgFileName + "_" + TMGtypes.DATA_SET + ".fpt").getName();
 		if (TMGglobal.TRACE) System.out.println(" " + TMGtypes.DATA_SET + " file names: " + baseFile + " / " + memoFile);
 
-		// DATASET TABLE
+	// DATASET TABLE
 		tmgReader = tableLoader(baseFile);
 		setMemoFile(tmgReader, memoFile);
 		
 		TMGglobal.tmg_D_table = new TMGtableData(tmgReader,"DSID", pointConvert);
 		TMGglobal.tmg_D_table.TMGtableSingleData(tmgReader);
-		statusUpdate(TMGtypes.DATA_SET, TMGglobal.tmg_D_table);
+		if (TMGglobal.DUMP) statusUpdate(TMGtypes.DATA_SET, TMGglobal.tmg_D_table);
 	}
 
 /**
@@ -110,7 +111,7 @@ public class TMGloader {
 					+ tmgFileName + "_" + fileType + ".dbf";
 			pointConvert.processMonitor.setContextOfAction(statusText);
 		}
-}
+	}
 
 /**
  * statusUpdate(String fileType, TMGtableData tablePointer)
@@ -155,7 +156,7 @@ public class TMGloader {
 		if (TMGglobal.DUMP) statusUpdate(TMGtypes.STYLE , TMGglobal.tmg_ST_table);
 		resetProgress();
 
-	//STYLE TYPE TABLE
+	//FLAG TABLE
 		loadFileTMG(TMGtypes.FLAG);
 		baseFile = caseInsentivePointer.resolve(tmgFileName + "_" + TMGtypes.FLAG + ".dbf").getName();
 		memoFile = caseInsentivePointer.resolve(tmgFileName + "_" + TMGtypes.FLAG + ".fpt").getName();

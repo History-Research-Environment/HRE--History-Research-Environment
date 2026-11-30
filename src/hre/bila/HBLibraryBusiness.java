@@ -19,6 +19,7 @@ package hre.bila;
  * v0.01.0032 2024-12-22 Updated for new project B32 (N. Tolleshaug)
  * v0.05.0034 2026-09-11 Clear clob - updateClob("LONG_SENT", (Clob) null) (N.Tolleshaug)
  * 			  2026-09-12 Correction - updateClob("LONG_MEMO", (Clob) null) (N.Tolleshaug)
+ *			  2026-11-07 Change setupFileOpenChooser to accept default filename (D Ferguson)
  ***********************************************************************************************
  */
 
@@ -223,22 +224,23 @@ public class HBLibraryBusiness {
  */
 
 	public String[] setUpFileRestoreChooser(String startFolder,String databaseEngine) {
-		return setUpFileChooser(startFolder,"HRE Project backup files (*.hrez)", "hrez", "1",databaseEngine);
+		return setUpFileChooser(startFolder,"HRE Project backup files (*.hrez)", "hrez", "", "1",databaseEngine);
 	}
 	public String[] setUpFolderBackupChooser(String startFolder,String databaseEngine) {
-		return setUpFileChooser(startFolder,"HRE Project backup folder (*.hrez)", "hrez", "0",databaseEngine);
+		return setUpFileChooser(startFolder,"HRE Project backup folder (*.hrez)", "hrez","", "0",databaseEngine);
 	}
 	public String[] setUpFolderChooser(String startFolder,String databaseEngine) {
-		return setUpFileChooser(startFolder,"HRE Project Restore folder (*.db)", "db", "0",databaseEngine);
+		return setUpFileChooser(startFolder,"HRE Project Restore folder (*.db)", "db", "", "0",databaseEngine);
 	}
-	public String[] setUpFileOpenChooser(String startFolder,String databaseEngine) {
-		return setUpFileChooser(startFolder,"HRE Project files (*.db)", "db", "1",databaseEngine);
+	public String[] setUpFileOpenChooser(String startFolder, String fileName, String databaseEngine) {
+		return setUpFileChooser(startFolder,"HRE Project files (*.db)", "db", fileName, "1",databaseEngine);
 	}
 
-	private static String[] setUpFileChooser(String startFolder,String fileType, String fileExtension, String mode, String databaseEngine) {
+	private static String[] setUpFileChooser(String startFolder,String fileType, String fileExtension,
+											 String fileName,String mode, String databaseEngine) {
 		String[] fileChooserParams = new String[6];
 		if (databaseEngine.equals("H2")) {
-			String[] h2Params = {"Select",fileType,fileExtension,"",startFolder,mode};
+			String[] h2Params = {"Select",fileType,fileExtension,fileName,startFolder,mode};
 			fileChooserParams = h2Params;
 		} else if (databaseEngine.equals("MySQL")) {
 			String[] mySQLparams = {"","","","",null,"1"};
@@ -1082,7 +1084,7 @@ class HREmemo extends HBBusinessLayer {
 			//e.printStackTrace();
 		}
 	}
-	
+
 
 /**
  * readMemo(long memoTablePID) throws HBException
@@ -1144,7 +1146,7 @@ class HREmemo extends HBBusinessLayer {
 	ABBR VARCHAR(200)
 	);
  * @throws HCException
- 
+
 	public static void addToT204_DATA_TRAN(long tablePID,
 											int tableID,
 											String dataString,

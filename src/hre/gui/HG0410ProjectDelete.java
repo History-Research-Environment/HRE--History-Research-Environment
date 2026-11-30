@@ -28,12 +28,12 @@ package hre.gui;
  * 			  2024-11-30 Replace JoptionPane 'null' locations with 'contents' (D Ferguson)
  * v0.04.0032 2026-01-03 Logged catch block actions (D Ferguson)
  * v0.05.0033 2026-06-11 Add a confirmation prompt before deletion (D Ferguson)
+ * v0.05.0034 2026-11-16 Remove Project Summary button as full data can't be provided (D Ferguson)
  ************************************************************************************/
 
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.Point;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.MouseAdapter;
@@ -67,7 +67,6 @@ import javax.swing.table.TableRowSorter;
 
 import hre.bila.HB0711Logging;
 import hre.bila.HB0744UserAUX;
-import hre.bila.HBException;
 import hre.bila.HBProjectHandler;
 import hre.nls.HG0410Msgs;
 import net.miginfocom.swing.MigLayout;
@@ -75,7 +74,7 @@ import net.miginfocom.swing.MigLayout;
 /**
  * Project Delete
  * @author R Thompson
- * @version v0.05.0033
+ * @version v0.05.0034
  * @since 2019-02-22
  */
 
@@ -150,10 +149,6 @@ public class HG0410ProjectDelete extends HG0450SuperDialog {
 		JLabel lbl_LocationData = new JLabel();
 		contents.add(lbl_LocationData, "cell 1 5"); //$NON-NLS-1$
 
-		JButton btn_Summary = new JButton(HG0410Msgs.Text_22);
-		btn_Summary.setToolTipText(HG0410Msgs.Text_23);
-		contents.add(btn_Summary, "cell 0 6"); //$NON-NLS-1$
-
 		JButton btn_Cancel = new JButton(HG0410Msgs.Text_25);
 		btn_Cancel.setToolTipText(HG0410Msgs.Text_26);
 		contents.add(btn_Cancel, "cell 1 6, align right, gapx 20, tag cancel"); //$NON-NLS-1$
@@ -205,35 +200,6 @@ public class HG0410ProjectDelete extends HG0450SuperDialog {
 /***
  * CREATE ACTION BUTTON LISTENERS
  **/
-		btn_Summary.addActionListener(new ActionListener() {
-			//Displays properties of the Selected Project
-			@Override
-			public void actionPerformed(ActionEvent arg0) {
-                int[] selectedRow = table_Projects.getSelectedRows();
-                String [][] summaryData = null;
-				for (int i = 0; i < selectedRow.length; i++) {
-					String selectedProjectName = (String) table_Projects.getValueAt(selectedRow[i], 0);
-					try {
-						summaryData = pointProHand.getSummaryUserProjectAction(selectedProjectName);
-					} catch (HBException hbe) {
-						JOptionPane.showMessageDialog(contents, HG0410Msgs.Text_32
-								+  hbe.getMessage(), HG0410Msgs.Text_33,JOptionPane.ERROR_MESSAGE);
-						if (HGlobal.writeLogs) {
-							HB0711Logging.logWrite("ERROR: in HG0410 project summary error " + hbe.getMessage()); //$NON-NLS-1$
-							HB0711Logging.printStackTraceToFile(hbe);
-						}
-					}
-				}
-				if (summaryData != null) {
-					HG0414ProjectSummary summscreen = new HG0414ProjectSummary(summaryData);
-					summscreen.setModalityType(ModalityType.APPLICATION_MODAL);
-					Point xy = btn_Summary.getLocationOnScreen();     // Gets Summary button location on screen
-					summscreen.setLocation(xy.x + 50, xy.y);     	  // Sets screen top-left corner relative to that
-					summscreen.setVisible(true);
-				} else if (HGlobal.writeLogs) HB0711Logging.logWrite("Result: in HG0410 Summary data is null"); //$NON-NLS-1$
-			}
-		});
-
 		btn_Cancel.addActionListener(new ActionListener() {
 			@Override
 			public void actionPerformed(ActionEvent arg0) {

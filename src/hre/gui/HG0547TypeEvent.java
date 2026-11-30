@@ -10,6 +10,7 @@ package hre.gui;
  * 			  2024-08-20 Allow Role change without Event change (D Ferguson)
  * 			  2026-01-01 Updated code for pointer to HBEventRoleManager (N. Tolleshaug)
  * v0.04.0032 2026-01-20 Log all catch blocks and other msgs (D Ferguson)
+ * v0.05.0034 2026-11-17 Selecting only primary roles for subject P1 (N. Tolleshaug)
  **********************************************************************************/
 
 import java.awt.Dimension;
@@ -63,6 +64,7 @@ public class HG0547TypeEvent extends HG0450SuperDialog {
 	int selectedEventType;
 	int selectedRole = 0;
 	int eventGroup = 0;
+	String selectRoles = "";		//$NON-NLS-1$
 	String[] grpEventList;
 	String[] currentRoleList;
 	JList<String> roleList;
@@ -90,11 +92,13 @@ public class HG0547TypeEvent extends HG0450SuperDialog {
 		if (HGlobal.writeLogs) HB0711Logging.logWrite("Action: entering HG0547TypeEvent"); //$NON-NLS-1$
 
 		// Get the List of Events for event group of this Event and also its Roles
+		selectRoles = " AND KEY_ASSOC =  TRUE"; // Selecting only primary roles for P1  //$NON-NLS-1$
 		try {
 	    	grpEventList = pointEventRoleManager.getEventTypeList(eventGroup);
 	    	eventTypesNumber = pointEventRoleManager.getEventTypes();
 			currentEventName = pointWhereWhenHandler.getEventName(eventNumber);
-			currentRoleList = pointEventRoleManager.getRolesForEvent(eventNumber, ""); //$NON-NLS-1$
+			//currentRoleList = pointEventRoleManager.getRolesForEvent(eventNumber, ""); //$NON-NLS-1$
+			currentRoleList = pointEventRoleManager.getRolesForEvent(eventNumber, selectRoles);
 			roleTypesNumber = pointEventRoleManager.getEventRoleNumbers();
 			currentRoleName = pointWhereWhenHandler.getEventRoleName(eventNumber, eventRole);
 			selectedEventType = eventNumber;
@@ -199,7 +203,7 @@ public class HG0547TypeEvent extends HG0450SuperDialog {
 						selectedEvent = eventList.getSelectedValue().toString ();
 						eventTypesNumber = pointEventRoleManager.getEventTypes();
 						selectedEventType = eventTypesNumber[indexSelectedEvent];
-						currentRoleList = pointEventRoleManager.getRolesForEvent(selectedEventType, ""); //$NON-NLS-1$
+						currentRoleList = pointEventRoleManager.getRolesForEvent(selectedEventType, selectRoles); //Mod 18.11.2026 NTo
 						roleTypesNumber = pointEventRoleManager.getEventRoleNumbers();
 						roleListmodel.clear();
 						for (int i = 0; i < currentRoleList.length; i++)

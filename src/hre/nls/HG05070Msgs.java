@@ -105,7 +105,7 @@ public class HG05070Msgs extends NLS {
 	public static String Text_151;
 	public static String Text_152;
 	public static String Text_153;
-
+	public static String Text_154;
 	public static String Text_155;
 
 	public static String Text_157;

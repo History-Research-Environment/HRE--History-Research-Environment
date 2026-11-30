@@ -91,6 +91,7 @@ package hre.gui;
  * 			  2026-08-20 Moved all Relation handling code to RelationHandler (D Ferguson)
  * 			  2026-09-17 Ensure we restart in same card as when we left (D Ferguson)
  * 			  2026-10-04 Adjust call to relationshipPanel, enable clickable (D Ferguson)
+ * 			  2026-11-22 Make Media handling cover all 4 types, display Captions (D Ferguson)
  ***********************************************************************************************
  * NOTES for incomplete functionality:
  * NOTE07 need listener and code for handling DNA data
@@ -250,6 +251,11 @@ public class HG0506ManagePerson extends HG0451SuperIntFrame {
 	ArrayList<ImageIcon> listImages;
 	ArrayList<String> listImagesCaptions;
 	ArrayList<String> listTexts;
+	ArrayList<String> listTextCaptions;
+	ArrayList<String> listAudios;
+	ArrayList<String> listAudioCaptions;
+	ArrayList<String> listVideos;
+	ArrayList<String> listVideoCaptions;
 
 	String[] tableHeaderForPartnerAndAssocs;
 	JTable tableNames;
@@ -967,7 +973,7 @@ public class HG0506ManagePerson extends HG0451SuperIntFrame {
 	            ImageIcon exhibitImage = listImages.get(i);
 	        	if (exhibitImage != null) image = new JLabel(exhibitImage);
 	    		imagePanel.add(image, "cell 0 0, alignx center");	//$NON-NLS-1$
-	    	// Collect image captions
+	    	// Process image captions (already loaded)
 	    		JTextArea txt_Image = new JTextArea(listImagesCaptions.get(i));
 	    		txt_Image.setLineWrap(true);
 	    		txt_Image.setWrapStyleWord(true);
@@ -997,36 +1003,37 @@ public class HG0506ManagePerson extends HG0451SuperIntFrame {
 
      // Add Text type files with text icon
         listTexts = pointMediaHandler.getTextList();
+        listTextCaptions = pointMediaHandler.getTextCaptionList();
         if (listTexts.size() > 0) {
-        	for (String listText : listTexts) {
+            for (int i = 0; i < listTexts.size(); i++) {
         		JPanel textPanel = new JPanel();
         		textPanel.setLayout(new MigLayout("insets 5", "[]", "[]5[]"));	//$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
         		textPanel.setBorder(new EtchedBorder(EtchedBorder.LOWERED, null, null));
         		JLabel lbl_Text = new JLabel(bookIcon);
         		textPanel.add(lbl_Text, "cell 0 0, alignx center");	//$NON-NLS-1$
-        		JTextArea txt_Text = new JTextArea();
-        	// If text is NOT a Filepath string, enclose it in quotes
-        		if (!listText.startsWith("Filepath:")) { //$NON-NLS-1$
-					txt_Text = new JTextArea("\""+listText+" ...\"");	//$NON-NLS-1$ //$NON-NLS-2$
-				} else txt_Text = new JTextArea(listText);
-
-        		txt_Text.setLineWrap(true);
-        		txt_Text.setWrapStyleWord(true);
+            // Process Text captions
+        		String caption = listTextCaptions.get(i);
+        		if (caption.startsWith("FNF:"))		//$NON-NLS-1$
+        			caption = HG0506Msgs.Text_99 + caption.substring(4);		// FILE NOT FOUND:
+	    		JTextArea txt_Text = new JTextArea(caption);
+	    		txt_Text.setLineWrap(true);
+	    		txt_Text.setWrapStyleWord(true);
         		txt_Text.setEditable(false);
-        		txt_Text.setSize(250,22);
+	    		txt_Text.setSize(200,22);
+	    		int lines = txt_Text.getLineCount();
+	    		if (lines > 5) lines = 5;
 	    		JScrollPane textPane = new JScrollPane(txt_Text);
-	    		textPane.setMinimumSize(new Dimension(250, 22*txt_Text.getLineCount() ));
+	    		textPane.setMinimumSize(new Dimension(200, 22*txt_Text.getLineCount() ));
         		textPanel.add(textPane, "cell 0 1");	//$NON-NLS-1$
 	    		mediaPanel.add(textPanel);
         	}
-        }
-        else {	// Add text icon with 'not present' msg
-       		JPanel textPanel = new JPanel();
+        } else {	// Add text icon with 'not present' msg
+    		JPanel textPanel = new JPanel();
     		textPanel.setLayout(new MigLayout("insets 5", "[]", "[]5[]"));	//$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
     		textPanel.setBorder(new EtchedBorder(EtchedBorder.LOWERED, null, null));
     		JLabel lbl_Text = new JLabel(bookIcon);
     		textPanel.add(lbl_Text, "cell 0 0, alignx center");	//$NON-NLS-1$
-    		JTextArea txt_Text = new JTextArea(HG0506Msgs.Text_43);		//   No Text files present
+    		JTextArea txt_Text = new JTextArea(HG0506Msgs.Text_43);		// No Text files present
     		txt_Text.setLineWrap(true);
     		txt_Text.setWrapStyleWord(true);
     		txt_Text.setEditable(false);
@@ -1035,32 +1042,77 @@ public class HG0506ManagePerson extends HG0451SuperIntFrame {
     		mediaPanel.add(textPanel);
         }
 
-     // Add dummy entries for Audio/video until MediaHandler can deliver them (NOTE09)
-   		JPanel audioPanel = new JPanel();
-		audioPanel.setLayout(new MigLayout("insets 5", "[]", "[]5[]"));	//$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
-		audioPanel.setBorder(new EtchedBorder(EtchedBorder.LOWERED, null, null));
-		JLabel lbl_Audio = new JLabel(audioIcon);
-		audioPanel.add(lbl_Audio, "cell 0 0, alignx center");		//$NON-NLS-1$
-		JTextArea txt_Audio = new JTextArea(HG0506Msgs.Text_25);		//   No Audio files present
-		txt_Audio.setLineWrap(true);
-		txt_Audio.setWrapStyleWord(true);
-		txt_Audio.setEditable(false);
-		txt_Audio.setSize(150,22);
-		audioPanel.add(txt_Audio, "cell 0 1");		//$NON-NLS-1$
-		mediaPanel.add(audioPanel);
+        // Add Audio type files
+        listAudioCaptions = pointMediaHandler.getAudioCaptionList();
+        if (listAudioCaptions.size() > 0) {
+            for (int i = 0; i < listAudioCaptions.size(); i++) {
+		   		JPanel audioPanel = new JPanel();
+				audioPanel.setLayout(new MigLayout("insets 5", "[]", "[]5[]"));	//$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+				audioPanel.setBorder(new EtchedBorder(EtchedBorder.LOWERED, null, null));
+				JLabel lbl_Audio = new JLabel(audioIcon);
+				audioPanel.add(lbl_Audio, "cell 0 0, alignx center");		//$NON-NLS-1$
+		     // Process Audio captions
+	       		String caption = listAudioCaptions.get(i);
+        		if (caption.startsWith("FNF:"))		//$NON-NLS-1$
+        			caption = HG0506Msgs.Text_99 + caption.substring(4);				// FILE NOT FOUND:
+				JTextArea txt_Audio = new JTextArea(caption);
+				txt_Audio.setLineWrap(true);
+				txt_Audio.setWrapStyleWord(true);
+				txt_Audio.setEditable(false);
+				txt_Audio.setSize(150,22);
+				audioPanel.add(txt_Audio, "cell 0 1");		//$NON-NLS-1$
+				mediaPanel.add(audioPanel);
+        	}
+        } else {	// Add audio icon with 'not present' msg
+       		JPanel audioPanel = new JPanel();
+    		audioPanel.setLayout(new MigLayout("insets 5", "[]", "[]5[]"));	//$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+    		audioPanel.setBorder(new EtchedBorder(EtchedBorder.LOWERED, null, null));
+    		JLabel lbl_Audio = new JLabel(audioIcon);
+    		audioPanel.add(lbl_Audio, "cell 0 0, alignx center");	//$NON-NLS-1$
+    		JTextArea txt_Audio = new JTextArea(HG0506Msgs.Text_25);		//   No audio files present
+    		txt_Audio.setLineWrap(true);
+    		txt_Audio.setWrapStyleWord(true);
+    		txt_Audio.setEditable(false);
+    		txt_Audio.setSize(150,22);
+       		audioPanel.add(txt_Audio, "cell 0 1");		//$NON-NLS-1$
+    		mediaPanel.add(audioPanel);
+        }
 
-   		JPanel videoPanel = new JPanel();
-		videoPanel.setLayout(new MigLayout("insets 5", "[]", "[]5[]"));	//$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
-		videoPanel.setBorder(new EtchedBorder(EtchedBorder.LOWERED, null, null));
-		JLabel lbl_Video = new JLabel(videoIcon);
-		videoPanel.add(lbl_Video, "cell 0 0, alignx center");	//$NON-NLS-1$
-		JTextArea txt_Video = new JTextArea(HG0506Msgs.Text_26);		//    No Video files present
-		txt_Video.setLineWrap(true);
-		txt_Video.setWrapStyleWord(true);
-		txt_Video.setEditable(false);
-		txt_Video.setSize(150,22);
-		videoPanel.add(txt_Video, "cell 0 1");		//$NON-NLS-1$
-		mediaPanel.add(videoPanel);
+        // Add Video type files
+        listVideoCaptions = pointMediaHandler.getVideoCaptionList();
+        if (listVideoCaptions.size() > 0) {
+            for (int i = 0; i < listVideoCaptions.size(); i++) {
+		   		JPanel videoPanel = new JPanel();
+				videoPanel.setLayout(new MigLayout("insets 5", "[]", "[]5[]"));	//$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+				videoPanel.setBorder(new EtchedBorder(EtchedBorder.LOWERED, null, null));
+				JLabel lbl_Video = new JLabel(videoIcon);
+				videoPanel.add(lbl_Video, "cell 0 0, alignx center");		//$NON-NLS-1$
+			  // Process Audio captions
+	       		String caption = listVideoCaptions.get(i);
+        		if (caption.startsWith("FNF:"))		//$NON-NLS-1$
+        			caption = HG0506Msgs.Text_99 + caption.substring(4);				// FILE NOT FOUND:
+				JTextArea txt_Video = new JTextArea(caption);
+				txt_Video.setLineWrap(true);
+				txt_Video.setWrapStyleWord(true);
+				txt_Video.setEditable(false);
+				txt_Video.setSize(150,22);
+				videoPanel.add(txt_Video, "cell 0 1");		//$NON-NLS-1$
+				mediaPanel.add(videoPanel);
+        	}
+        } else {	// Add video icon with 'not present' msg
+       		JPanel videoPanel = new JPanel();
+    		videoPanel.setLayout(new MigLayout("insets 5", "[]", "[]5[]"));	//$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+    		videoPanel.setBorder(new EtchedBorder(EtchedBorder.LOWERED, null, null));
+    		JLabel lbl_Video = new JLabel(videoIcon);
+    		videoPanel.add(lbl_Video, "cell 0 0, alignx center");	//$NON-NLS-1$
+    		JTextArea txt_Xideo = new JTextArea(HG0506Msgs.Text_26);		//   No video files present
+    		txt_Xideo.setLineWrap(true);
+    		txt_Xideo.setWrapStyleWord(true);
+    		txt_Xideo.setEditable(false);
+    		txt_Xideo.setSize(150,22);
+       		videoPanel.add(txt_Xideo, "cell 0 1");		//$NON-NLS-1$
+    		mediaPanel.add(videoPanel);
+        }
 
 	// Define a scrollPane to hold the mediaPanel and size it
 		JScrollPane mediaScrollPane = new JScrollPane(mediaPanel) {
@@ -1313,7 +1365,7 @@ public class HG0506ManagePerson extends HG0451SuperIntFrame {
 			public void actionPerformed(ActionEvent actionEvent) {
 		    	  CardLayout cl = (CardLayout)(rightPanel.getLayout());
 		    	  cl.show(rightPanel, "ASSOCIATES");	//$NON-NLS-1$
-		    	  subScreenID = "A";				//$NON-NLS-1$
+		    	  subScreenID = "A";					//$NON-NLS-1$
 		      }
 		    };
 		 ActionListener actionRadioNames = new ActionListener() {
@@ -1321,7 +1373,7 @@ public class HG0506ManagePerson extends HG0451SuperIntFrame {
 			public void actionPerformed(ActionEvent actionEvent) {
 		    	  CardLayout cl = (CardLayout)(rightPanel.getLayout());
 		    	  cl.show(rightPanel, "NAMES");	//$NON-NLS-1$
-		    	  subScreenID = "N";				//$NON-NLS-1$
+		    	  subScreenID = "N";			//$NON-NLS-1$
 		      }
 		    };
 		 ActionListener actionRadioFlag = new ActionListener() {
@@ -1329,7 +1381,7 @@ public class HG0506ManagePerson extends HG0451SuperIntFrame {
 			public void actionPerformed(ActionEvent actionEvent) {
 		    	  CardLayout cl = (CardLayout)(rightPanel.getLayout());
 		    	  cl.show(rightPanel, "FLAGS");	//$NON-NLS-1$
-		    	  subScreenID = "F";				//$NON-NLS-1$
+		    	  subScreenID = "F";			//$NON-NLS-1$
 		      }
 		    };
 		 ActionListener actionRadioMedia = new ActionListener() {
@@ -1345,7 +1397,7 @@ public class HG0506ManagePerson extends HG0451SuperIntFrame {
 			public void actionPerformed(ActionEvent actionEvent) {
 		    	  CardLayout cl = (CardLayout)(rightPanel.getLayout());
 		    	  cl.show(rightPanel, "DNA");	//$NON-NLS-1$
-		    	  subScreenID = "D";				//$NON-NLS-1$
+		    	  subScreenID = "D";			//$NON-NLS-1$
 		      }
 		    };
 		// Link the listeners above to the radio buttons
@@ -1359,8 +1411,8 @@ public class HG0506ManagePerson extends HG0451SuperIntFrame {
 		// Ensure the card sub-screen that was open before is where we start again.
 		// Only needed for Partners, Names so far.
 		if (subScreenID != null) {
-			if (subScreenID.equals("P")) radio_Partners.doClick();
-			if (subScreenID.equals("N")) radio_Names.doClick();
+			if (subScreenID.equals("P")) radio_Partners.doClick();	//$NON-NLS-1$
+			if (subScreenID.equals("N")) radio_Names.doClick();		//$NON-NLS-1$
 		}
 
 		// Define ActionListeners for Events table right-click popupMenu

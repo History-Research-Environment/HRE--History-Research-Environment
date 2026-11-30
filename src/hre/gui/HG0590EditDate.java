@@ -20,6 +20,7 @@ package hre.gui;
  * 			  2024-10-28 Add test for date being cleared as a valid entry (D Ferguson)
  * v0.04.0032 2026-01-04 Log debug msgs (D Ferguson)
  * v0.05.0034 2026-09-28 Adjust 'after' dates SortCode so they sort correctly (D Ferguson)
+ * 			  2026-11-30 Claude fix A5 for 29 Feb Julian dates and time checks (D Ferguson)
  * *************************************************************************************
  * Notes on incomplete functionality:
  * Does not yet support different calendar types
@@ -491,7 +492,7 @@ public class HG0590EditDate extends JDialog {
 
 		// Listener for date entry in Irregular date field
 		// If irregular date entered NONE of the other fields can be valid, so clear them
-		txt_Irreg.addCaretListener(e -> {
+		txt_Irreg.addCaretListener(_ -> {		// lambda parameter suppressed to remove warninig
 			// Don't clear fields if already done
 			if (!dateTimeCleared) {
 				txt_Day.setText(null);
@@ -750,10 +751,18 @@ public class HG0590EditDate extends JDialog {
 	// Validate the input values for calendar compatibility
 		// Clear the errorCode before starting
 		errorCode = "";			//$NON-NLS-1$
-		// First, convert year values to integer and test for leap year
+		// First, convert year values to integer
 		if (txt_Year.getText().length() > 0) dateYear = Integer.valueOf(txt_Year.getText());
-			else dateYear = 0;
-		if ((dateYear % 4 == 0) && (dateYear % 100 != 0 || dateYear % 400 == 0)) leapYear= true;
+		else dateYear = 0;
+		// Leap year tests: before 1582, Julian calendars had leap years but
+		// the leap century rules only apply to Gregorian (after 1582).
+		// So for years before 1582, any year divisble by 4 is a leap year.
+		// After 1582 if divsible by 4 is leap; if divisble by 100 is not except if divisible by 400.
+		if (dateYear < 1582) {
+			if (dateYear % 4 == 0) leapYear = true;
+			else leapYear = false;
+		}
+		else if ((dateYear % 4 == 0) && (dateYear % 100 != 0 || dateYear % 400 == 0)) leapYear= true;
 		    else leapYear = false;
 
 		// if using the mth combobox, need to get setting and turn into correct mth integer
@@ -785,7 +794,6 @@ public class HG0590EditDate extends JDialog {
 		// Test days of month, starting with Feb
 		if (dateMonth == 2 && leapYear && dateDay > 29) errorCode = errorCode + "D";	//$NON-NLS-1$
 			else if (dateMonth == 2 && !leapYear && dateDay > 28) errorCode = errorCode + "L";	//$NON-NLS-1$
-		if (dateMonth == 2 && dateDay > 28 && dateYear < 1583) errorCode = errorCode + "G";	//$NON-NLS-1$
 		if ((dateMonth == 9 || dateMonth == 4 || dateMonth == 6 || dateMonth == 11) && dateDay > 30 ) errorCode = errorCode + "D";	//$NON-NLS-1$
 		if ((dateMonth == 1 || dateMonth == 3 || dateMonth == 5 || dateMonth == 7 ||
 			 dateMonth == 8 || dateMonth == 10 || dateMonth == 12) 	&& dateDay > 31 ) errorCode = errorCode + "D";	//$NON-NLS-1$
@@ -797,8 +805,13 @@ public class HG0590EditDate extends JDialog {
 		if (selectedQualifier >= 6) {
 			if (txt_Year2.getText().length() > 0) date2Year = Integer.valueOf(txt_Year2.getText());
 				else date2Year = 0;
-			if ((date2Year % 4 == 0) && (date2Year % 100 != 0 || date2Year % 400 == 0)) leap2Year= true;
-		    	else leap2Year = false;
+			// Do leap tests
+			if (date2Year < 1582) {
+				if (date2Year % 4 == 0) leap2Year = true;
+				else leap2Year = false;
+			}
+			else if ((date2Year % 4 == 0) && (date2Year % 100 != 0 || date2Year % 400 == 0)) leap2Year= true;
+			    else leap2Year = false;
 
 			// if using the mth combobox, need to get setting and turn into correct mth integer
 			if (monthMMM) date2Month = combo_Month2.getSelectedIndex();
@@ -832,9 +845,9 @@ public class HG0590EditDate extends JDialog {
 			if ((date2Month == 9 || date2Month == 4 || date2Month == 6 || date2Month == 11) && date2Day > 30 ) errorCode = errorCode + "D";	//$NON-NLS-1$
 			if ((date2Month == 1 || date2Month == 3 || date2Month == 5 || date2Month == 7 ||
 				 date2Month == 8 || date2Month == 10 || date2Month == 12) 	&& date2Day > 31 ) errorCode = errorCode + "D";	//$NON-NLS-1$
-			if (date2Hr > 24) errorCode = errorCode + "H";	//$NON-NLS-1$
-			if (date2Min > 60) errorCode = errorCode + "I";	//$NON-NLS-1$
-			if (date2Sec > 60) errorCode = errorCode + "S";	//$NON-NLS-1$
+			if (date2Hr > 23) errorCode = errorCode + "H";	//$NON-NLS-1$
+			if (date2Min > 59) errorCode = errorCode + "I";	//$NON-NLS-1$
+			if (date2Sec > 59) errorCode = errorCode + "S";	//$NON-NLS-1$
 
 			// Now check if the first date is later than the second date.
 			// If any 2nd value > 1st value we must check next higher one for 2nd > 1st etc, etc
@@ -879,6 +892,7 @@ public class HG0590EditDate extends JDialog {
 		if (dateEmpty && selectedQualifier >= 6 && !date2Empty) errorCode = errorCode + "O";	// date empty and date2 NOT empty = error
 
 	// Test errorCode content and show error msg(s) if needed
+		// NB: code "G" should  never occur sinces Julian/Gregorian leap rules fixed
 		if (errorCode.length() > 0) {
 			String errorMsg = HG0590Msgs.Text_19;	// Invalid data entered:
 			if (errorCode.contains("Y")) errorMsg = errorMsg + HG0590Msgs.Text_20;	//$NON-NLS-1$ // - Year is in the future

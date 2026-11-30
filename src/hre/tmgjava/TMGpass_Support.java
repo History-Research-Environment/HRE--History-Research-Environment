@@ -43,6 +43,9 @@ package hre.tmgjava;
  * v0.05.0033 2026-04-07 - Updated setting of focusperson T126 (N. Tolleshaug)
  * 			  2026-06-20 - Modify position of "Title" in D type output (N. Tolleshaug)
  * 			  2026-06-23 - Modify position of "Suffix" in D type output (N. Tolleshaug)
+ * v0.05.0034 2026-11-22 - Importing default P and N style (N. Tolleshaug)
+ * 			  2026-11-26 - Update of messages from PassSupport and D.dbf processing (N. Tolleshaug)
+ * 			  2026-11-29 - Update T126 with data from  D.dbf processing (N. Tolleshaug)
  ***************************************************************************************
  * NOTE 01 - 	Insert updates only the database
  * 				To see the inserted rows in ResultSet
@@ -70,19 +73,24 @@ public class TMGpass_Support {
 
 	HREdatabaseHandler pointHREbase;
 	NameStyleStat pointNameStyleStat;
+	TMGHREconverter tmgHreConverter;
 
 	HashMap<Integer, NameStyleStat> nameStyleMap = new HashMap<>();
 
 	TMGtableData  tmgSTtable = null;
 	TMGtableData  tmgCtable = null;
+	TMGtableData  tmgDtable = null;
 	
 	ResultSet tableT126 = null, tableT160 = null, tableT162 = null, tableT204 = null, tableT251 = null;
+	int dataSetID, defaultNameStyle, defaultPlaceStyle;
+	boolean isDefaultStyle = false;
 	int index = 0;
 	int flagIdent = 0;
 	String[] flagFields;
 	String translatedFlag = "T204_FLAG_TRAN";
 	String projectTable = "T126_PROJECTS";
 	String selectString;
+	String dataSetName, dataSetComment;
 	
 	boolean updateFlags = TMGglobal.CONVERT_ALL_FLAG;
 
@@ -217,15 +225,60 @@ public class TMGpass_Support {
 		this.pointHREbase = pointHREbase;
 		tmgSTtable = TMGglobal.tmg_ST_table;
 		tmgCtable = TMGglobal.tmg_C_table;
+		tmgDtable = TMGglobal.tmg_D_table;
 		tableT160 = TMGglobal.T160;
 		tableT162 = TMGglobal.T162;
 		tableT204 = TMGglobal.T204; // T204_FLAG_TRAN
 		tableT251 = TMGglobal.T251;
 	}
+	
+/**
+ * public void processDataSettoHRE(TMGHREconverter tmgHreConverter)	
+ * @param tmgHreConverter
+ * @throws HCException
+ */
+	public void processDataSettoHRE(TMGHREconverter tmgHreConverter) throws HCException {
+		this.tmgHreConverter = tmgHreConverter;
+		int nrOftmgDRows = tmgDtable.getNrOfRows();
+		if (TMGglobal.DEBUG)
+			System.out.println(" tmg _D.dbf Table size: " + nrOftmgDRows + " rows");
+		for (int index = 0; index < nrOftmgDRows; index++) {
+			dataSetID = tmgDtable.getValueInt(index,"DSID");
+			dataSetName = tmgDtable.getValueString(index,"DSNAME");
+			dataSetComment = tmgDtable.getValueString(index,"DCOMMENT");
+			defaultNameStyle = tmgDtable.getValueInt(index,"NAMESTYLE");
+			defaultPlaceStyle = tmgDtable.getValueInt(index,"PLACESTYLE");
+			if (TMGglobal.DEBUG)
+				System.out.println(" DSID Table : " + dataSetID +  " Name: " + dataSetName 
+					+ " N/P default styles: " + defaultNameStyle + "/" + defaultPlaceStyle
+					//+ "\nDataset info:" + dataSetComment);
+					+ "\nDataset info:" + dataSetComment.replaceAll("(.{100})", "$1\r"));
+			tmgHreConverter.setStatusMessage(" Dataset nr: " + dataSetID + " Name: " + dataSetName);
+			
+		}
+	}
 
+/**
+ * public void addNameStyleToHRE(TMGHREconverter tmgHreConverter)	
+ * @param tmgHreConverter
+ * @throws HCException
+ */
 	public void addNameStyleToHRE(TMGHREconverter tmgHreConverter) throws HCException {
 		int currentRow = 0;
 		try {
+		
+		// Clear the IS_DEFAULT marking and set IS_DEFAULT = false		
+			if (defaultNameStyle > 0) {
+				tableT160.first();
+				tableT160.updateBoolean("IS_DEFAULT", false); 
+				tableT160.updateRow();		
+			}
+			if (defaultPlaceStyle > 0) {
+				tableT160.next();
+				tableT160.updateBoolean("IS_DEFAULT", false); 
+				tableT160.updateRow();
+			}
+			
 		// Find last PID
 			tableT160.last();
 			tableT162.last();
@@ -233,6 +286,7 @@ public class TMGpass_Support {
 
 			if (TMGglobal.DEBUG)
 				System.out.println("T160 Table ResultSet size before insert: " + tableT160.getRow());
+			
 
 			if (TMGglobal.DEBUG) System.out.println("T160 tmgSTable end PID: " + (proOffset + tmgSTtable.getNrOfRows()));
 
@@ -282,9 +336,26 @@ public class TMGpass_Support {
 						else System.out.println(" Not found style type: " + styleGroup);
 						styleName = "TMG " +  styleTypeName + " style nr: " + index;
 					} else styleName = "TMG-" + styleName;
+						
+		     // Handle case where D.dff default style number = 0			
+					if (defaultNameStyle == 0) defaultNameStyle = 2;
+					if (defaultPlaceStyle == 0) defaultPlaceStyle = 1;
+					
+					isDefaultStyle = false;
+					if (styleGroup.equals("N")) 
+						if (styleID == defaultNameStyle) isDefaultStyle = true;
+					if (styleGroup.equals("P"))
+						if (styleID == defaultPlaceStyle) isDefaultStyle = true;
+					
+					if (TMGglobal.DEBUG) 
+						System.out.println(" StyleIDs: " + styleID + " - Group;  " + styleGroup 
+							+ " IsDef: " + isDefaultStyle
+							+ " Styles N/P: " + defaultNameStyle + "/" + defaultPlaceStyle); 
+					
+				// Set uo default style from TMG
 /**
  * 	NAME_STYLE	processing		Testing DSID in TMG ST.dbf
- */
+ */					
 					if (TMGglobal.dataSetID == tmgSTtable.getValueInt(index, "DSID")) { // DSID = 1
 
 						nameCodes = new HashMap<String,String>();
@@ -301,9 +372,11 @@ public class TMGpass_Support {
 							if (TMGglobal.DEBUG)
 								System.out.println("Map: " + userNameStyle[i].trim() + " = " + styleCodeArray[i].trim());
 						}
+						
 						String nameStyleList = createStyleString(userNameStyle);
-
 						long nameStylePID = tableT160.getLong("PID") + index + 1;
+												
+		   // Add imported styles to T160
 						addToT160_NAME_STYLE(nameStylePID, tableT160, styleGroup, styleName, "Imported " + styleGroup + "-style from TMG",
 														styleCodes, nameStyleList);
 
@@ -491,7 +564,7 @@ public class TMGpass_Support {
 			hreTable.updateLong("PID", tablePID);
 			hreTable.updateLong("CL_COMMIT_RPID", null_RPID);
 			hreTable.updateBoolean("IS_SYSTEM", isSystem);
-			hreTable.updateBoolean("IS_DEFAULT", false);
+			hreTable.updateBoolean("IS_DEFAULT", isDefaultStyle);
 			hreTable.updateBoolean("IS_TMG", true);
 			hreTable.updateString("NAME_TYPE", nameType);
 			hreTable.updateString("NAME_STYLE", styleName);
@@ -1001,6 +1074,12 @@ public class TMGpass_Support {
 					focusPersonPID = null_RPID;
 				} else focusPersonPID = focusPersonNumber + projectOffset;
 				tableT126.updateLong("FOCUS_PER_PID", focusPersonPID);
+				tableT126.updateString("DATASET_NAME", dataSetName);
+				// Processing memo for 
+				if (dataSetComment.length() == 0) tableT126.updateLong("SORC_DEFN_REMIND_RPID", null_RPID);
+				else tableT126.updateLong("DCOMMENT_RPID",
+						tmgHreConverter.pointHREmemo.addToT167_22c_MEMO(dataSetComment));
+				
 				tableT126.updateRow();
 			} catch (SQLException sqle) {
 				throw new HCException(" updateProject error: " + sqle.getMessage());

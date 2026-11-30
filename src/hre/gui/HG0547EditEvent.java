@@ -71,6 +71,7 @@ package hre.gui;
  * 			  2026-09-03 Update NLS (D Ferguson)
  * 			  2026-09-30 Fix for HRE Issue 34.18 Close add event (N.Tolleshaug)
  * 			  2026-10-22 Add Assocs table +/-, Up, Down controls (D Ferguson)
+ * 			  2026-11-04 Handling of sorting assoc according to sequence number(N. Tolleshaug)
  ********************************************************************************
  * NOTES for incomplete functionality:
  * NOTE07 needs code to handle adding/deleting media items
@@ -206,6 +207,8 @@ public class HG0547EditEvent extends HG0450SuperDialog {
     boolean changedLocationNameStyle = false;   // Signals nane style changed
     boolean citationOrderChanged = false;
     boolean associateOrderChanged = false;
+    boolean changeEventType = false;
+    boolean changedPrefName = false;
     boolean partnerEvent = false;
     int selectedStyleIndex;
 
@@ -225,13 +228,13 @@ public class HG0547EditEvent extends HG0450SuperDialog {
 	String defaultSetting = prefNameOptions1[0];
 	long eventPrefNanePID = null_RPID, personTablePID = null_RPID, primPartnerRPID = null_RPID,
 			secPartnerRPID = null_RPID, priPartnerPrefNamePID = null_RPID, secPartnerPrefNamePID = null_RPID;
-	boolean changedPrefName = false;
+
     TableModelListener eventLocationListener;
     DefaultTableModel citeModel, assocModel;
     JTextField dateText;
     JTextField sortDateText;
     JButton btn_EventType;
-    boolean changeEventType = false;
+
 
     Vector<Long> associatesAddedList = new Vector<>(100,10); // Stores added associate PID's
     Vector<Long> citationAddedList = new Vector<>(100,10); // Stores added citations PID's
@@ -245,11 +248,12 @@ public class HG0547EditEvent extends HG0450SuperDialog {
     Object[][] objNameData2; // Stores the name list for selected sec name
 
     Object[][] objEventCiteData;	// Holds citation SourceRef, SourceTitle, Surety list, PID, GUIsequence for each citation
-	Object objCiteDataToEdit[] = new Object[2]; // To hold data to pass to Citation editor
-    Object objTempCiteData[] = new Object[2];   // To temporarily hold a row of data when moving rows around
+	Object[] objCiteDataToEdit = new Object[2]; // To hold data to pass to Citation editor
+   // Object objTempCiteData[] = new Object[2];   // To temporarily hold a row of data when moving rows around
+    Object[] objTempCiteData;   // To temporarily hold a row of data when moving rows around
     public Object[][] tableAssocsData;
-	Object objAssocDataToEdit[] = new Object[2]; // To hold data to pass to Assoc editor
-    Object objTempAssocData[] = new Object[2];   // To temporarily hold a row of data when moving rows around
+	//Object[] objAssocDataToEdit = new Object[3]; // To hold data to pass to Assoc editor
+    Object[] objTempAssocData;   // To temporarily hold a row of data when moving rows around
     String[] tableAssocsHeader;
     String[] tableCiteHeader;
    	Object[][] roleData;	// Contains Role Name, Role Number, Role Seq.
@@ -1195,25 +1199,28 @@ public class HG0547EditEvent extends HG0450SuperDialog {
 		radio_Flag.addActionListener(actionRadioFlag);
 		radio_Media.addActionListener(actionRadioMedia);
 
-		// Define ActionListeners for Associates table right-click popupMenus
-		// For popupMenu item popChange - Edit the clicked associate
+	// Define ActionListeners for Associates table right-click popupMenus
+
+	// For popupMenu item popChange - Edit the clicked associate
 	    ActionListener popChange = new ActionListener() {
 	        @Override
 			public void actionPerformed(ActionEvent e) {
 		// The right-clicked row is passed here in rowClicked
         		int rowInTable = tableAssocs.convertRowIndexToModel(rowClicked);
+        		int assocIndex = (int) tableAssocsData[rowInTable][2];
         		String personClicked = (String) tableAssocsData[rowInTable][0];
 				try {
 					setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
 				// Activate HG0507SelectPerson code with event number, to change person at this row of the Assoc table
 					HG0507SelectPerson personSelectScreen = pointPersonHandler.activateAssociateEdit(pointOpenProject,
-																pointEditEvent, eventNumber, rowInTable);
+																//pointEditEvent, eventNumber, rowInTable);
+																pointEditEvent, eventNumber, assocIndex);
 					personSelectScreen.setTitle(HG0547Msgs.Text_31 + personClicked);	// Edit associate:
 					personSelectScreen.setModalityType(ModalityType.APPLICATION_MODAL);
 					Point xyShow = dateText.getLocationOnScreen();
 					personSelectScreen.setLocation(xyShow.x, xyShow.y);
 					personSelectScreen.setVisible(true);
-
+					btn_Save.setEnabled(true);
 				} catch (HBException hbe) {
 					if (HGlobal.writeLogs) {
 						HB0711Logging.logWrite("ERROR: in HG0547Edit associate change: " + hbe.getMessage()); //$NON-NLS-1$
@@ -1230,6 +1237,7 @@ public class HG0547EditEvent extends HG0450SuperDialog {
 			public void actionPerformed(ActionEvent e) {
 		// The right-clicked row is passed here in rowClicked
         		int rowInTable = tableAssocs.convertRowIndexToModel(rowClicked);
+        		int assocIndex = (int) tableAssocsData[rowInTable][2];
         		String personClicked = (String) tableAssocsData[rowInTable][0];
         		if (JOptionPane.showConfirmDialog(tableAssocs, HG0547Msgs.Text_32	// Are you sure you want to delete \n
 						  + HG0547Msgs.Text_33 + personClicked +"?",		// associate (name)?	//$NON-NLS-1$
@@ -1238,7 +1246,8 @@ public class HG0547EditEvent extends HG0450SuperDialog {
 					return;
 				}
 				try {
-					pointWhereWhenHandler.deleteAssocPerson(rowInTable);
+					//pointWhereWhenHandler.deleteAssocPerson(rowInTable);
+					pointWhereWhenHandler.deleteAssocPerson(assocIndex);
 					resetAssociateTable(null_RPID);
 				} catch (HBException hbe) {
 					if (HGlobal.writeLogs) {
@@ -1340,13 +1349,13 @@ public class HG0547EditEvent extends HG0450SuperDialog {
 				// only allow move up if not at top of table
 				if (selectedRow >= 1) {
 				// Switch rows in assocModel
-					assocModel.moveRow(selectedRow, selectedRow, selectedRow-1);
+					assocModel.moveRow(selectedRow, selectedRow, selectedRow - 1);
 				// Switch rows in underlying tableAssocsData
-					objTempAssocData = tableAssocsData[selectedRow-1];
-					tableAssocsData[selectedRow-1] = tableAssocsData[selectedRow];
+					objTempAssocData = tableAssocsData[selectedRow - 1];
+					tableAssocsData[selectedRow - 1] = tableAssocsData[selectedRow];
 					tableAssocsData[selectedRow] = objTempAssocData;
 				//  Reset visible selected row
-				    tableAssocs.setRowSelectionInterval(selectedRow-1, selectedRow-1);
+				    tableAssocs.setRowSelectionInterval(selectedRow - 1, selectedRow - 1);
 				    btn_Save.setEnabled(true);
 					associateOrderChanged = true;
 				}
@@ -1362,13 +1371,13 @@ public class HG0547EditEvent extends HG0450SuperDialog {
 				// only allow move down if not at end of table
 				if (selectedRow < tableSize-1) {
 				// Switch rows in assocModel
-					assocModel.moveRow(selectedRow, selectedRow, selectedRow+1);
+					assocModel.moveRow(selectedRow, selectedRow, selectedRow + 1);
 				// Switch rows in underlying tableAssocsData
 					objTempAssocData = tableAssocsData[selectedRow];
-					tableAssocsData[selectedRow] = tableAssocsData[selectedRow+1];
-					tableAssocsData[selectedRow+1] = objTempAssocData;
+					tableAssocsData[selectedRow] = tableAssocsData[selectedRow + 1];
+					tableAssocsData[selectedRow + 1] = objTempAssocData;
 				//  Reset visible selected row
-					tableAssocs.setRowSelectionInterval(selectedRow+1, selectedRow+1);
+					tableAssocs.setRowSelectionInterval(selectedRow + 1, selectedRow + 1);
 				    btn_Save.setEnabled(true);
 					associateOrderChanged = true;
 				}
@@ -1388,7 +1397,7 @@ public class HG0547EditEvent extends HG0450SuperDialog {
 				eventTypeScreen.setLocation(xyShow.x, xyShow.y);
 				eventTypeScreen.setVisible(true);
 			// When exit HG0547, do Save so that incorrect roles not shown for other Associates
-				btn_Save.doClick();
+				//btn_Save.doClick(); // Removed 16.11.2026 NTo
 			}
 		});
 
@@ -1474,13 +1483,13 @@ public class HG0547EditEvent extends HG0450SuperDialog {
 				// only allow move up if not at top of table
 				if (selectedRow >= 1) {
 				// Switch rows in citeModel
-					citeModel.moveRow(selectedRow, selectedRow, selectedRow-1);
+					citeModel.moveRow(selectedRow, selectedRow, selectedRow - 1);
 				// Switch rows in underlying objEventCiteData
-					objTempCiteData = objEventCiteData[selectedRow-1];
+					objTempCiteData = objEventCiteData[selectedRow - 1];
 					objEventCiteData[selectedRow-1] = objEventCiteData[selectedRow];
 					objEventCiteData[selectedRow] = objTempCiteData;
 				//  Reset visible selected row
-				    tableCite.setRowSelectionInterval(selectedRow-1, selectedRow-1);
+				    tableCite.setRowSelectionInterval(selectedRow - 1, selectedRow - 1);
 				    btn_Save.setEnabled(true);
 					citationOrderChanged = true;
 				}
@@ -1494,15 +1503,15 @@ public class HG0547EditEvent extends HG0450SuperDialog {
 				int tableSize = tableCite.getRowCount();
 				int selectedRow = tableCite.getSelectedRow();
 				// only allow move down if not at end of table
-				if (selectedRow < tableSize-1) {
+				if (selectedRow < tableSize - 1) {
 				// Switch rows in tableModel
-					citeModel.moveRow(selectedRow, selectedRow, selectedRow+1);
+					citeModel.moveRow(selectedRow, selectedRow, selectedRow + 1);
 				// Switch rows in underlying objEventCiteData
 					objTempCiteData = objEventCiteData[selectedRow];
-					objEventCiteData[selectedRow] = objEventCiteData[selectedRow+1];
+					objEventCiteData[selectedRow] = objEventCiteData[selectedRow + 1];
 					objEventCiteData[selectedRow+1] = objTempCiteData;
 				//  Reset visible selected row
-					tableCite.setRowSelectionInterval(selectedRow+1, selectedRow+1);
+					tableCite.setRowSelectionInterval(selectedRow + 1, selectedRow + 1);
 				    btn_Save.setEnabled(true);
 					citationOrderChanged = true;
 				}
@@ -1764,10 +1773,14 @@ public class HG0547EditEvent extends HG0450SuperDialog {
  * @param selectedEventType
  * @param selectedRole
  * @throws HBException
+ * Mod 16.11.2027 NTo
  */
 	public void updateEventType(int selectedEventType, int selectedRole) throws HBException {
 		eventName = pointWhereWhenHandler.getEventName(selectedEventType);
-		roleNamePri = pointWhereWhenHandler.getEventRoleName(selectedEventType, selectedRole);
+		lbl_actualEvent.setText(eventName);
+		roleNamePri = pointWhereWhenHandler.getEventRoleName(selectedEventType, selectedRole).trim();
+		roleNamePri = "(" + roleNamePri + ")     [P1]";		//$NON-NLS-1$ //$NON-NLS-2$
+		lbl_rolePri.setText(roleNamePri);
 		selectedEventNum = selectedEventType;
 		selectedRoleNum = selectedRole;
 		changeEventType = true;

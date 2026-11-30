@@ -144,6 +144,8 @@ package hre.bila;
   * 		   2026-09-20 - Update 34.07 select and update P2 partner (N. Tolleshaug)
   *			   2026-10-03 - Update 34.20 Line 3534 modified addNamesToEvents() (N.Tolleshaug)
   *			   2026-10-04 - Updated SelectPerson handling of set focusperson (N. Tolleshaug)
+  *		       2026-11-26 - In Class AddPersonRecord updated  addParentRelation() (N. Tolleshaug)
+  *			   2026-11-27 - Claude report 2026-11-21 - C1. Autocommit not reset to ON (N. Tolleshaug)
   **************************************************************************************************
   * 	Interpretation of partnerRelationData
   *		Interpretation 	0 = partnerTablePID, 1 = partneType, 2 = priPartRole, 3 = secPartRole
@@ -2127,13 +2129,14 @@ public class HBPersonHandler extends HBBusinessLayer {
  * @throws HBException
  */
 	public void deletePersonInTable(long personPID, HBProjectOpenData pointOpenProject) throws HBException {
-		if (HGlobal.DEBUG)
-			System.out.println(" HBPersonHandler - delete person: " + personPID);
 
+		boolean committed = false;
 		ResultSet personTableRS, personNameTableRS, personElementNameRS, parentTableRS, partnerTableRS;
 		long bestNameRPID, nameOwner;
 		String selectString;
 		int dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
+		if (HGlobal.DEBUG)
+			System.out.println(" HBPersonHandler - delete person: " + personPID);
 		try {
 		// Check if last person in table
 			personTableRS = pointOpenProject.getT401Persons();
@@ -2224,6 +2227,7 @@ public class HBPersonHandler extends HBBusinessLayer {
 
 			// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
 
 		// Reload Result Set for person and names
 			pointOpenProject.reloadT401Persons();
@@ -2233,12 +2237,14 @@ public class HBPersonHandler extends HBBusinessLayer {
 			resetPersonSelect();
 
 		} catch (SQLException sqle) {
-			updateTableData("ROLLBACK", dataBaseIndex);
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error delete person - ROLLBACK:  " + sqle.getMessage());
+				HB0711Logging.logWrite("Error delete person " + sqle.getMessage());
 				HB0711Logging.printStackTraceToFile(sqle);
 			}
 			throw new HBException("\n ERROR deletePersonInTable: " + sqle.getMessage());
+		} finally {
+			// Rollback and reset autocommit ON
+			catchFinalException(" ERROR deletePersonInTable:  ", committed, dataBaseIndex);
 		}
 	}
 
@@ -2254,19 +2260,18 @@ public class HBPersonHandler extends HBBusinessLayer {
 		Object[]  parentRelationData = null;
 		long personPID, parentTablePID;
 		int dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
-
+		boolean committed = false;
 	// Find parent in parent table
-		//long personPID = pointManagePersonData.getParentTablePID(selectedRowParentTable);
 		parentRelationData = pointManagePersonData.getParentTableData(selectedRowParentTable);
 		personPID = (long) parentRelationData[4];
 		parentTablePID = (long) parentRelationData[0];
 
-	// Start transaction Reset father bio and mother bio
-		updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 		selectString = setSelectSQL("*", personTable, "SPERM_PROVIDER_RPID  = " + personPID
 									+ " OR EGG_PROVIDER_RPID  = " + personPID);
 		personTableRS = requestTableData(selectString, dataBaseIndex);
+	// Start transaction Reset father bio and mother bio
 		try {
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			personTableRS.beforeFirst();
 			while (personTableRS.next()) {
 				long spermProvider = personTableRS.getLong(personFatherField);
@@ -2292,6 +2297,7 @@ public class HBPersonHandler extends HBBusinessLayer {
 
 		// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
 
 		// Reload Result Set for person and names
 			pointOpenProject.reloadT401Persons();
@@ -2301,12 +2307,15 @@ public class HBPersonHandler extends HBBusinessLayer {
 			resetPersonSelect();
 			resetPersonManager();
 
-		} catch (SQLException sqle) {
-		// Roll back transaction
-			updateTableData("ROLLBACK", dataBaseIndex);
-			System.out.println(" HBPersonHandler - deleteParent error: " + sqle.getMessage());
-			sqle.printStackTrace();
-			throw new HBException(" HBPersonHandler - deleteParent: " + sqle.getMessage());
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR updateParentRelation:  " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException(" ERROR HBPersonHandler - deleteParent: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR  HBPersonHandler - deleteParent: ", committed, dataBaseIndex);
 		}
 	}
 
@@ -2319,10 +2328,11 @@ public class HBPersonHandler extends HBBusinessLayer {
 	public void deletePartner(HBProjectOpenData pointOpenProject, int  selectedRowParentTable) throws HBException {
 		ResultSet parnerTableRS;
 		long partnerTablePID = pointManagePersonData.getPartnerPID(selectedRowParentTable);
+		int dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
+		boolean committed = false;
 		if (HGlobal.DEBUG)
 			System.out.println(" HBPersonHandler - deletePartnerPID: " + partnerTablePID);
-
-		int dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
+		
 	// Start transaction Reset father bio and mother bio
 		updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 		String selectString = setSelectSQL("*", personPartnerTable, "PID = " + partnerTablePID);
@@ -2333,37 +2343,39 @@ public class HBPersonHandler extends HBBusinessLayer {
 			parnerTableRS.close();
 		// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
 		// Reset Person Select and person manager
 			resetPersonSelect();
 			resetPersonManager();
-		} catch (SQLException sqle) {
-			// Roll back transaction
-			updateTableData("ROLLBACK", dataBaseIndex);
-			if (HGlobal.DEBUG)
-				System.out.println(" Deleted partner with PID: " + partnerTablePID);
-
-			sqle.printStackTrace();
-			throw new HBException(" HBPersonHandler - deletePartner : " + sqle.getMessage());
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBPersonHandler - deletePartner :  " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException(" ERROR HBPersonHandler - deletePartner : " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBPersonHandler - deletePartner :  ", committed, dataBaseIndex);
 		}
 	}
 
 /**
  * deleteEventForPerson(long assocPersonRPID)
+ * Delete existing events for person number
  * @param assocPersonRPID
  * @throws HBException
  */
 	private void deleteEventForPerson(long assocPersonRPID) throws HBException {
-		// Delete existing events for person number
 		ResultSet eventTableRS;
 		int dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
-	// Start transaction
-		updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
+		boolean committed = false;
 		String selectString = setSelectSQL("*", eventTable, "PRIM_ASSOC_RPID = " + assocPersonRPID);
 		try {
 			eventTableRS = requestTableData(selectString, dataBaseIndex);
-			if (isResultSetEmpty(eventTableRS)) {
-				return;
-			}
+			if (isResultSetEmpty(eventTableRS)) return;
+			
+		// Start transaction
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			eventTableRS.beforeFirst();
 			while (eventTableRS.next() ) {
 				eventTableRS.deleteRow();
@@ -2373,11 +2385,16 @@ public class HBPersonHandler extends HBBusinessLayer {
 			eventTableRS.close();
 		// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
-
-		} catch (SQLException sqle) {
-		// Roll back transaction
-			updateTableData("ROLLBACK", dataBaseIndex);
-			throw new HBException(" HBPersonHandler - deleteEventForPerson : " + sqle.getMessage());
+			committed = true;
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBPersonHandler - deleteEventForPerson:  " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException("ERROR HBPersonHandler - deleteEventForPerson: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBPersonHandler - deleteEventForPerson:  ", committed, dataBaseIndex);
 		}
 	}
 
@@ -2392,12 +2409,13 @@ public class HBPersonHandler extends HBBusinessLayer {
 		int dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
 		long startNamePID, endNamePID;
 		long personNamePID = pointManagePersonData.getPersonNameTablePID(indexInTable);
+		boolean committed = false;
 
 	// Start transaction
-		updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
-		selectString = setSelectSQL("*", personNameTable, "PID = " + personNamePID);
-		nameTableRS = requestTableData(selectString, dataBaseIndex);
 		try {
+			selectString = setSelectSQL("*", personNameTable, "PID = " + personNamePID);
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
+			nameTableRS = requestTableData(selectString, dataBaseIndex);
 			nameTableRS.first();
 			startNamePID = nameTableRS.getLong("START_HDATE_RPID");
 			endNamePID = nameTableRS.getLong("SORT_HDATE_RPID");
@@ -2417,11 +2435,9 @@ public class HBPersonHandler extends HBBusinessLayer {
 			nameTableElementRS = requestTableData(selectString, dataBaseIndex);
 			nameTableElementRS.beforeFirst();
 			while (nameTableElementRS.next() ) {
-
 				nameTableElementRS.deleteRow();
 				if (HGlobal.DEBUG)
 					System.out.println(" Deleted person name element PID: " + nameTableElementRS);
-
 			}
 
 			nameTableElementRS.close();
@@ -2430,31 +2446,38 @@ public class HBPersonHandler extends HBBusinessLayer {
 
 			// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
 
 		// Reset Person Select and person manager
 			resetPersonManager();
 
-		} catch (SQLException sqle) {
-		// Roll back transaction
-			updateTableData("ROLLBACK", dataBaseIndex);
-			sqle.printStackTrace();
-			throw new HBException(" HBPersonHandler - deleteNameForPerson : " + sqle.getMessage());
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBPersonHandler - deleteNameForPerson:  " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException(" ERROR HBPersonHandler - deleteNameForPerson: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBPersonHandler - deleteNameForPerson:  ", committed, dataBaseIndex);
 		}
 	}
 
 /**
  * deletePartnerEvent(long selectedEventRPID)
+ * Delete partner event for PID
  * @param selectedEventRPID
  * @throws HBException
  */
-	public void deletePartnerEvent(long selectedEventRPID) throws HBException {
-		// Delete event PID
+	public void deletePartnerEvent(long selectedEventRPID) throws HBException {	
 		ResultSet eventTableRS, partnertableRS;
+		String selectString;
 		int dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
+		boolean committed = false;
 	// Start transaction
-		updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
-		String selectString = setSelectSQL("*", eventTable, "PID = " + selectedEventRPID);
 		try {
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
+			selectString = setSelectSQL("*", eventTable, "PID = " + selectedEventRPID);
 			eventTableRS = requestTableData(selectString, dataBaseIndex);
 			if (isResultSetEmpty(eventTableRS)) {
 				return;
@@ -2477,22 +2500,26 @@ public class HBPersonHandler extends HBBusinessLayer {
 
 		// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
-
-		} catch (SQLException sqle) {
-		// Roll back transaction
-			updateTableData("ROLLBACK", dataBaseIndex);
-			sqle.printStackTrace();
-			throw new HBException(" HBPersonHandler - deletePartnerEvent : " + sqle.getMessage());
+			committed = true;
+			
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBPersonHandler - deletePartnerEvent:s " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException(" ERROR HBPersonHandler - deletePartnerEvent: " + hbe.getMessage());
+		} finally {
+			catchFinalException(" ERROR HBPersonHandler - deletePartnerEvent: ", committed, dataBaseIndex);
 		}
 	}
 
 /**
  * deleteHdate(long hdatePID)
+ * Delete HDATE
  * @param hdatePID
  * @throws HBException
  */
 	public void deleteHdate(long hdatePID) throws HBException {
-		// Delete event PID
 		ResultSet hdateTableRS;
 		int dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
 		String selectString = setSelectSQL("*", dateTable, "PID = " + hdatePID);
@@ -2965,21 +2992,29 @@ class PersonSelectData {
  */
 	public void updatePartnerPrefName(long partnerTablePID, long priPartnerPrefNamePID, long secPartnerPrefNamePID) throws HBException {
 		ResultSet partnerTableRS;
+		boolean committed = false;
 		int dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
 		String selectString = setSelectSQL("*", personPartnerTable, "PID = " + partnerTablePID);
+		
 	//Start transaction
-		updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 		try {
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			partnerTableRS = requestTableData(selectString, dataBaseIndex);
 			partnerTableRS.first();
 			partnerTableRS.updateLong("PRPRI_NAME_RPID", priPartnerPrefNamePID);
 			partnerTableRS.updateLong("PRSEC_NAME_RPID", secPartnerPrefNamePID);
 			partnerTableRS.updateRow();
 			updateTableData("COMMIT", dataBaseIndex);
-		} catch (SQLException sqle) {
-			updateTableData("ROLLBACK", dataBaseIndex);
-			sqle.printStackTrace();
-			throw new HBException(" HBWhereWhenHandler + updatePartnerPrefNamePID error: " + sqle.getMessage());
+			committed = true;
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBPersonHandler updatePartnerPrefNamePID: " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException(" ERROR HBPersonHandler updatePartnerPrefNamePID: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBPersonHandler updatePartnerPrefNamePID: ", committed, dataBaseIndex);
 		}
 	}
 
@@ -4629,9 +4664,10 @@ class ManagePersonNameData extends HBBusinessLayer {
  * @return nextPersonNameTablePID
  * @throws HBException
  */
-	long createPersonNameRecord(long personTablePID, int nameType) throws HBException {
+	public long createPersonNameRecord(long personTablePID, int nameType) throws HBException {
 		this.nameEventType = nameType;
 		String selectString;
+		boolean committed = false;
 		namePrimary = false;
 		newPersonTablePID = personTablePID;
 		newPersonNameTablePID = lastRowPID(personNameTable, dataBaseIndex) + 1;
@@ -4657,37 +4693,29 @@ class ManagePersonNameData extends HBBusinessLayer {
 
 	            if (mapset.getValue().trim().length() > 0) {
 	            	addToT403_PERS_NAME_ELEMNTS(personNameElementTableResultSet, elementNamePID,
-											mapset.getKey(),
-											mapset.getValue());
+																				mapset.getKey(),
+																				mapset.getValue());
 	            	elementNamePID++;
 	            }
 	        }
 
 		// End transaction and COMMIT
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
 
 	// Close all used result sets
-			//personNameTableResultSet.close();
 			personNameElementTableResultSet.close();
 			return newPersonNameTablePID;
 
-		} catch (HBException hbe) {
-			System.out.println(" HBPersonHandler - createPersonNameRecord - HBEexception: " + hbe.getMessage());
-			updateTableData("ROLLBACK", dataBaseIndex);
+		} catch (HBException | SQLException hbe) {
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error addPerson :  " + hbe.getMessage());
+				HB0711Logging.logWrite("ERROR HBPersonHandler - createPersonNameRecord:: " + hbe.getMessage());
 				HB0711Logging.printStackTraceToFile(hbe);
 			}
-			throw new HBException(" HBPersonHandler - createPersonNameRecord - HBEexception: " + hbe.getMessage());
-
-		} catch (SQLException sqle) {
-			System.out.println(" HBPersonHandler - createPersonNameRecord ROLLBACK: \n" + sqle.getMessage());
-			updateTableData("ROLLBACK", dataBaseIndex);
-			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error createPersonNameRecord - ROLLBACK:  " + sqle.getMessage());
-				HB0711Logging.printStackTraceToFile(sqle);
-			}
-			throw new HBException(" HBPersonHandler - createPersonNameRecord ROLLBACK: \n " + sqle.getMessage());
+			throw new HBException(" ERROR HBPersonHandler - createPersonNameRecord: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBPersonHandler - createPersonNameRecord: ", committed, dataBaseIndex);
 		}
 	}
 
@@ -4731,9 +4759,9 @@ class ManagePersonNameData extends HBBusinessLayer {
 				index++;
 			}
 		} catch (SQLException | HBException hbe) {
-			if (HGlobal.DEBUG) {
-				System.out.println("HBPesrsonHandler - updateLocationStyleTable: " + hbe.getMessage());
-				hbe.printStackTrace();
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBPesrsonHandler - setNameStyleTable(): " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
 			}
 			errorMessage("Name Mnangement \n" + hbe.getMessage());
 		}
@@ -4761,11 +4789,11 @@ class ManagePersonNameData extends HBBusinessLayer {
 				elementCodeMap.put(nameElementData[i], nameStyleElementDescription[i]);
 			}
 		} catch (SQLException sqle) {
-			if (HGlobal.DEBUG) {
-				System.out.println("HBPesrsonHandler - getAllNameStyleElements(): " + sqle.getMessage());
-				sqle.printStackTrace();
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBPersonHandler - getAllNameStyleElements(): " + sqle.getMessage());
+				HB0711Logging.printStackTraceToFile(sqle);
 			}
-			throw new HBException("HBPesrsonHandler - getAllNameStyleElements(): " + sqle.getMessage());
+			throw new HBException("ERROR HBPersonHandler - getAllNameStyleElements(): " + sqle.getMessage());
 		}
 	}
 
@@ -4875,9 +4903,10 @@ class ManagePersonNameData extends HBBusinessLayer {
 		ResultSet personTableNameSet, personTableSet;
 		String selectString;
 		long ownerRPID;
+		boolean committed = false;
 	// Start transaction
-		updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 		try {
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			selectString = setSelectSQL("*", personNameTable, "PID = " + personNameTablePID);
 			personTableNameSet = requestTableData(selectString, dataBaseIndex);
 			personTableNameSet.first();
@@ -4902,16 +4931,21 @@ class ManagePersonNameData extends HBBusinessLayer {
 				} else {
 					personTableNameSet.updateBoolean("NAME_PRIMARY",false);
 				}
-
 				personTableNameSet.updateRow();
 			}
 			personTableNameSet.close();
 		// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
-		} catch (SQLException sqle) {
-		// Role back transaction
-			updateTableData("ROLLBACK", dataBaseIndex);
-			throw new HBException("ManagePersonNameData - updatePersonBestName error: " + sqle.getMessage());
+			committed = true;
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR ManagePersonNameData - updatePersonBestName: " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException("ERROR ManagePersonNameData - updatePersonBestName: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR ManagePersonNameData - updatePersonBestName: ", committed, dataBaseIndex);
 		}
 	}
 
@@ -5073,17 +5107,15 @@ class ManagePersonNameData extends HBBusinessLayer {
  */
 	public void updateElementData(int nameType) throws HBException {
 		String elementCode, selectString;
-		boolean updated = false;
+		boolean updated = false, committed = false;
 		String personNameData = null;
 		selectString = setSelectSQL("*", personNameTable, "PID = " + personNamePID);
 		ResultSet nameTableRSet = requestTableData(selectString, dataBaseIndex);
 		try {
-
 			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			nameTableRSet.first();
 			nameTableRSet.updateInt("NAME_EVNT_TYPE", nameType);
 			nameTableRSet.updateRow();
-
 			if (personNameChanges.size() == 0) return;
 
 		// Continue to update name elements
@@ -5126,11 +5158,15 @@ class ManagePersonNameData extends HBBusinessLayer {
 			personNameChanges = new HashMap<>();
 		// End transaction
 			 updateTableData("COMMIT", dataBaseIndex);
-		} catch (SQLException | HBException sqle) {
-		// Roll back transaction
-			updateTableData("ROLLBACK", dataBaseIndex);
-			System.out.println("HBPersonHandler - updateElementData(): " + sqle.getMessage());
-			sqle.printStackTrace();
+			 committed = true;
+		} catch (SQLException | HBException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR: HBPersonHandler -updateElementData: " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR: HBPersonHandler -updateElementData: ", committed, dataBaseIndex);
 		}
 	}
 
@@ -5614,10 +5650,10 @@ class AddPersonRecord extends HBBusinessLayer {
 	public long addPartnerRelation(int selectedPartnerType, int priPartnerRole, int secPartnerRole) throws HBException {
 		String selectString;
 		ResultSet partnerTableRS = null;
+		boolean committed = false;
 		if (HGlobal.DEBUG)
 			System.out.println(" Partner relation update: " + selectedPartnerType
 								+ "/" + priPartnerRole + "/" + secPartnerRole);
-
 		try {
 			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			selectedPersonPID = pointOpenProject.getSelectedPersonPID();
@@ -5630,15 +5666,18 @@ class AddPersonRecord extends HBBusinessLayer {
 									priPartnerRole, secPartnerRole);
 			// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
 			return newPartnerPID;
 
 		} catch (HBException hbe) {
-			updateTableData("ROLLBACK", dataBaseIndex);
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error updatePartners - ROLLBACK:  " + hbe.getMessage());
+				HB0711Logging.logWrite("ERROR HBPersonHandler addPartnerRelation: " + hbe.getMessage());
 				HB0711Logging.printStackTraceToFile(hbe);
 			}
-			throw new HBException(" \nERROR updatePartners: " + hbe.getMessage());
+			throw new HBException(" ERROR HBPersonHandler addPartnerRelation: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBPersonHandler addPartnerRelation: ", committed, dataBaseIndex);
 		}
 	}
 	
@@ -5650,6 +5689,7 @@ class AddPersonRecord extends HBBusinessLayer {
  * @throws HBException
  */
 	public void updateSecondaryPartner(long partnerTablePID, long newSPartnerPID) throws HBException {
+		boolean committed = false;
 		String selectString;
 		ResultSet partnerTableRS = null;
 		long secondaryPartnerPID = null_RPID, primaryPartnerPID = null_RPID;
@@ -5672,14 +5712,16 @@ class AddPersonRecord extends HBBusinessLayer {
 			updateT404_NEW_PARTNER(partnerTableRS, primaryPartnerPID, secondaryPartnerPID);
 		// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
-
+			committed = true;
 		} catch (HBException | SQLException hbe) {
-			updateTableData("ROLLBACK", dataBaseIndex);
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error updatePartnerRelation - ROLLBACK:  " + hbe.getMessage());
+				HB0711Logging.logWrite("ERROR HBPersonHandler updateSecondaryPartner: " + hbe.getMessage());
 				HB0711Logging.printStackTraceToFile(hbe);
 			}
-			throw new HBException(" \nERROR updatePartnerRelation: " + hbe.getMessage());
+			throw new HBException(" \nERROR HBPersonHandler updateSecondaryPartner: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBPersonHandler updateSecondaryPartner: ", committed, dataBaseIndex);
 		}
 	}
 
@@ -5693,6 +5735,7 @@ class AddPersonRecord extends HBBusinessLayer {
 	public void updatePartnerRelation(long partnerTablePID, int selectedPartnerType, int priPartnerRole, int secPartnerRole) throws HBException {
 		String selectString;
 		ResultSet partnerTableRS = null;
+		boolean committed = false;
 		int priPartRole = 0, secPartRole = 0;
 
 		try {
@@ -5719,51 +5762,27 @@ class AddPersonRecord extends HBBusinessLayer {
 					priPartRole, secPartRole);
 		// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
-
+			committed = true;
 		} catch (HBException | SQLException hbe) {
-			updateTableData("ROLLBACK", dataBaseIndex);
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error updatePartnerRelation - ROLLBACK:  " + hbe.getMessage());
+				HB0711Logging.logWrite("ERROR HBPersonHandler updatePartnerRelation: " + hbe.getMessage());
 				HB0711Logging.printStackTraceToFile(hbe);
 			}
-			throw new HBException(" \nERROR updatePartnerRelation: " + hbe.getMessage());
+			throw new HBException("\nERROR HBPersonHandler updatePartnerRelation: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBPersonHandler updatePartnerRelation: ", committed, dataBaseIndex);
 		}
 	}
+		
 /**
- * addParentRelation(long newParentPID)
+ * addParentRelation(long newParentPID) 	
  * @param newParentPID
  * @throws HBException
  */
 	public void addParentRelation(long newParentPID) throws HBException  {
 		newPersonTablePID = newParentPID;
-		try {
-			// Start transaction
-			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
-
-		// Update T401_PERS
-			boolean bioParent = updateParentBio(false);
-			if (HGlobal.DEBUG) {
-				if (bioParent) {
-					System.out.println(" Bioparent updated!");
-				} else {
-					System.out.println(" Other parent updated!");
-				}
-			}
-
-		// Update T405_PARENT_RELATION
-			addParentRelationTableRow();
-
-		// End transaction
-			updateTableData("COMMIT", dataBaseIndex);
-		} catch (HBException hbe) {
-			// Roll back transaction
-			updateTableData("ROLLBACK", dataBaseIndex);
-			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error addParentRelation - ROLLBACK:  " + hbe.getMessage());
-				HB0711Logging.printStackTraceToFile(hbe);
-			}
-			throw new HBException(" \nERROR addParentRelation: " + hbe.getMessage());
-		}
+		addParentRelation();
 	}
 
 /**
@@ -5771,76 +5790,78 @@ class AddPersonRecord extends HBBusinessLayer {
  * @throws HBException
  */
 	public void addParentRelation() throws HBException {
+		boolean committed = false;
 		try {
 			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 
 		// Update T401_PERS
 			boolean bioParent = updateParentBio(false);
-			if (HGlobal.DEBUG) {
-				if (bioParent) {
-					System.out.println(" Bioparent updated!");
-				} else {
-					System.out.println(" Other parent updated!");
-				}
-			}
+			if (HGlobal.DEBUG) 
+				System.out.println(bioParent ? " Bioparent updated!" : " Other parent updated!");
 
 		// Update T405_PARENT_RELATION
 			addParentRelationTableRow();
 
 		// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
-
+			committed = true;
 		} catch (HBException hbe) {
-			updateTableData("ROLLBACK", dataBaseIndex);
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error updateParentRelation - ROLLBACK:  " + hbe.getMessage());
+				HB0711Logging.logWrite("ERROR HBPersonHandler updateParentRelation:  " + hbe.getMessage());
 				HB0711Logging.printStackTraceToFile(hbe);
 			}
-			throw new HBException(" \nERROR updateParentRelation: " + hbe.getMessage());
+			throw new HBException(" \nERROR HBPersonHandler updateParentRelation: " + hbe.getMessage());
+			
+		} finally {
+	// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBPersonHandler updateParentRelation: ", committed, dataBaseIndex);
 		}
-	}
+	} 
 
 /**
  * updateChildRelation()
  * @throws HBException
  */
+		
 	public void updateChildRelation() throws HBException {
+		boolean committed = false;
 		try {
 			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 
 		// Update T401_PERS
 			boolean bioParent = updateParentBio(true);
-		if (HGlobal.DEBUG) {
-			if (bioParent) {
-				System.out.println(" Biochild updated!");
-			} else {
-				System.out.println(" Other child updated!");
-			}
-		}
+			
+		if (HGlobal.DEBUG) 
+			System.out.println(bioParent ? " Biochild updated!" : " Other child updated!");
 
 		// Update T405_PARENT_RELATION
 			updateChildRelationTable();
 
 		// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
-
+			committed = true;
+			
 		} catch (HBException hbe) {
 			updateTableData("ROLLBACK", dataBaseIndex);
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error updateChildRelation - ROLLBACK:  " + hbe.getMessage());
+				HB0711Logging.logWrite("ERROR HBPersonHandler  updateChildRelation: " + hbe.getMessage());
 				HB0711Logging.printStackTraceToFile(hbe);
 			}
-			throw new HBException(" \nERROR updateChildRelation: " + hbe.getMessage());
+			throw new HBException("\nERROR HBPersonHandler  updateChildRelation: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBPersonHandler  updateChildRelation: ", committed, dataBaseIndex);
 		}
 	}
 
 /**
- * updateChildRelation()
+ * updateSiblingRelation(int siblingIndex)
  * @throws HBException
  */
 	public void updateSiblingRelation(int siblingIndex) throws HBException {
 		String selectString;
 		ResultSet focusSibling;
+		boolean committed = false;
 		try {
 			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			selectedPersonPID = pointOpenProject.getSelectedPersonPID();
@@ -5853,30 +5874,25 @@ class AddPersonRecord extends HBBusinessLayer {
 		// Update T401_PERS
 			updateParentSibling(siblingIndex, spermProviderPID, eggProviderPID);
 
-			if (HGlobal.DEBUG) {
-				if (siblingIndex == 0) {
-					System.out.println(" Bio Sibling updated!");
-				} else {
-					System.out.println(" Other Sibling updated!");
-				}
-			}
+			if (HGlobal.DEBUG) 
+				System.out.println(siblingIndex == 0 ? " Bio Sibling updated!" : " Other Sibling updated!");
 
 		// Update T405_PARENT_RELATION
 			updateSiblingRelationTable(siblingIndex);
-
+			focusSibling.close();
 		// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
-
-		} catch (HBException hbe) {
-			updateTableData("ROLLBACK", dataBaseIndex);
+			committed = true;
+			
+		} catch (SQLException | HBException hbe) {
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error updateChildRelation - ROLLBACK:  " + hbe.getMessage());
+				HB0711Logging.logWrite("ERROR HBPersonHandler updateSiblingRelation:  " + hbe.getMessage());
 				HB0711Logging.printStackTraceToFile(hbe);
 			}
-			throw new HBException(" \nERROR updateChildRelation: " + hbe.getMessage());
-		} catch (SQLException sqle) {
-			sqle.printStackTrace();
-			throw new HBException(" \nERROR updateChildRelation: " + sqle.getMessage());
+			throw new HBException("\nERROR HBPersonHandler updateSiblingRelation: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBPersonHandler updateSiblingRelation: ", committed, dataBaseIndex);
 		}
 	}
 
@@ -5988,11 +6004,10 @@ class AddPersonRecord extends HBBusinessLayer {
  */
 	public void createAddPersonGUIMemo(String memoElement) throws HBException {
 		this.memoElement = memoElement;
-
+		boolean committed = false;
 	//	No memo element if textlength is zero
-		if (memoElement.length() == 0) {
-			return;
-		}
+		if (memoElement.length() == 0) return;
+		
 		try {
 			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			HREmemo pointHREmemo = new HREmemo(pointDBlayer, dataBaseIndex);
@@ -6000,14 +6015,17 @@ class AddPersonRecord extends HBBusinessLayer {
 
 		// Now commit all updated for memo
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
+			
 		} catch (HBException  hbe) {
-			updateTableData("ROLLBACK", dataBaseIndex);
-			System.out.println(" HBPersonHandler - updateFromGuiMemo error: " + hbe.getMessage());
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error addPersonEvent: :  " + hbe.getMessage());
+				HB0711Logging.logWrite("ERROR HBPersonHandler createAddPersonGUIMemo: " + hbe.getMessage());
 				HB0711Logging.printStackTraceToFile(hbe);
 			}
-			throw new HBException(" HBPersonHandler - updateFromGuiMemo error: " + hbe.getMessage());
+			throw new HBException("\nERROR HBPersonHandler createAddPersonGUIMemo: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBPersonHandler createAddPersonGUIMemo: ", committed, dataBaseIndex);
 		}
 	}
 
@@ -6020,13 +6038,13 @@ class AddPersonRecord extends HBBusinessLayer {
  */
 	public void createSelectGUIMemo(String memoElement, String tableName) throws HBException {
 		this.memoElement = memoElement;
+		boolean committed = false;
 		if (HGlobal.DEBUG)
 			System.out.println(" createSelectGUIMemo: " + memoElement + " / " + tableName + " /selectedRela: " + selectedAssociatePID);
 
 	//	No memo element if textlength is zero
-		if (memoElement.length() == 0) {
-			return;
-		}
+		if (memoElement.length() == 0) return;
+		
 		try {
 			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			HREmemo pointHREmemo = new HREmemo(pointDBlayer, dataBaseIndex);
@@ -6039,15 +6057,17 @@ class AddPersonRecord extends HBBusinessLayer {
 			relationTable.close();
 		// Now commit all updated for memo
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
+			
 		} catch (HBException | SQLException  hbe) {
-			updateTableData("ROLLBACK", dataBaseIndex);
-			System.out.println(" HBPersonHandler - createSelectGUIMemo error: " + hbe.getMessage());
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error createSelectGUIMemo: :  " + hbe.getMessage());
+				HB0711Logging.logWrite("ERROR HBPersonHandler - createSelectGUIMemo:  " + hbe.getMessage());
 				HB0711Logging.printStackTraceToFile(hbe);
 			}
-			hbe.printStackTrace();
-			throw new HBException(" HBPersonHandler - createSelectGUIMemo error: " + hbe.getMessage());
+			throw new HBException("ERROR HBPersonHandler - createSelectGUIMemo: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBPersonHandler - createSelectGUIMemo: ", committed, dataBaseIndex);
 		}
 	}
 
@@ -6086,12 +6106,13 @@ class AddPersonRecord extends HBBusinessLayer {
 	}
 
 /**
- * updateFromGUIMemo(String memoElement, long memoPID)
+ * updateSelectGUIMemo(String memoElement, long memoPID)
  * @param memoElement
  * @param memoPID
  * @throws HBException
  */
 	public void updateSelectGUIMemo(String memoElement, long tablePID, String tableName) throws HBException {
+		boolean committed = false;
 		if (HGlobal.DEBUG)
 			System.out.println(" updateFromGUIMemo: " + memoElement + " / " + tableName + " / " + tablePID);
 
@@ -6112,15 +6133,16 @@ class AddPersonRecord extends HBBusinessLayer {
 			}
 			relationTable.close();
 			updateTableData("COMMIT", dataBaseIndex);
-		} catch (SQLException sqle) {
-			System.out.println(" HBWhereWhenHandler  - updateSelectGUIMemo ROLLBACK: \n" + sqle.getMessage());
-			updateTableData("ROLLBACK", dataBaseIndex);
+			committed = true;
+		} catch (HBException | SQLException hbe) {
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error updateSelectGUIMemo: :  " + sqle.getMessage());
-				HB0711Logging.printStackTraceToFile(sqle);
+				HB0711Logging.logWrite("ERROR HBPersonHandler  updateSelectGUIMemo: " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
 			}
-			System.out.println(" HBWhereWhenHandler - updateSelectGUIMemo: " + sqle.getMessage());
-			sqle.printStackTrace();
+			throw new HBException(" ERROR HBPersonHandler  updateSelectGUIMemo: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBPersonHandler  updateSelectGUIMemo: ", committed, dataBaseIndex);
 		}
 	}
 
@@ -6131,6 +6153,7 @@ class AddPersonRecord extends HBBusinessLayer {
  * @throws HBException
  */
 	public void updatePartnerEventLink(long newPartnerPID, long newEventPID) throws HBException {
+		boolean committed = false;
 		String selectString;
 		ResultSet parentRelation;
 		try {
@@ -6141,11 +6164,16 @@ class AddPersonRecord extends HBBusinessLayer {
 			parentRelation.updateLong("EVNT_RPID",newEventPID);
 			parentRelation.updateRow();
 			updateTableData("COMMIT", dataBaseIndex);
-		} catch (SQLException hbe) {
-			updateTableData("ROLLBACK", dataBaseIndex);
-			System.out.println(" HBPersonHandler - updatePartnerEventLink error: " + hbe.getMessage());
-			hbe.printStackTrace();
-			throw new HBException(" HBPersonHandler - updatePartnerEventLink error: " + hbe.getMessage());
+			committed = true;
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBPersonHandler - updatePartnerEventLink: " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException(" ERROR HBPersonHandler - updatePartnerEventLink: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBPersonHandler - updatePartnerEventLink ", committed, dataBaseIndex);
 		}
 	}
 
@@ -6191,16 +6219,13 @@ class AddPersonRecord extends HBBusinessLayer {
 				System.out.println(" Error index/EventType: " + indexEventType + "/" + eventType);
 			}
 
-			//updateTableData("COMMIT", dataBaseIndex);
 			return newEventPID;
 		} catch (HBException hbe) {
-			//updateTableData("ROLLBACK", dataBaseIndex);
-			System.out.println(" HBPersonHandler - addPersonEvent error: " + hbe.getMessage());
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error addPersonEvent: :  " + hbe.getMessage());
+				HB0711Logging.logWrite("ERROR HBPersonHandler - addPersonEvent:  " + hbe.getMessage());
 				HB0711Logging.printStackTraceToFile(hbe);
 			}
-			throw new HBException(" HBPersonHandler - addPersonEvent error: " + hbe.getMessage());
+			throw new HBException(" ERROR HBPersonHandler - addPersonEvent: " + hbe.getMessage());
 		}
 	}
 
@@ -6249,11 +6274,13 @@ class AddPersonRecord extends HBBusinessLayer {
 
 			focusPerson.updateRow();
 			focusPerson.close();
-			//pointOpenProject.reloadT401Persons();
 			return true;
 		} catch (SQLException sqle) {
-			sqle.printStackTrace();
-			throw new HBException(" HBPersonHandler - updateParentBio()\n " + sqle.getMessage());
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBPersonHandler - updateParentBio()  " + sqle.getMessage());
+				HB0711Logging.printStackTraceToFile(sqle);
+			}
+			throw new HBException(" ERROR HBPersonHandler - updateParentBio() " + sqle.getMessage());
 		}
 	}
 
@@ -6301,6 +6328,7 @@ class AddPersonRecord extends HBBusinessLayer {
 		selectedPersonPID = pointOpenProject.getSelectedPersonPID();
 		birthEventPID = pointLibraryResultSet.getPersonBirthEventPID(selectedPersonPID, dataBaseIndex);
 		newParentRelationPID = lastRowPID(personParentTable, dataBaseIndex) + 1;
+		
 	// Set relation PID for parent, partner and associate
 		selectedAssociatePID = newParentRelationPID;
 
@@ -6315,6 +6343,7 @@ class AddPersonRecord extends HBBusinessLayer {
  * @throws HBException
  */
 	public void updateParentRelationTableRow(long parentTablePID)  throws HBException {
+		boolean committed = false;
 		String selectString;
 		ResultSet parentRelationTable;
 		try {
@@ -6325,13 +6354,16 @@ class AddPersonRecord extends HBBusinessLayer {
 			updateT405_PARENT_RELATION(parentRelationTable, parentRole);
 	// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
 		} catch (HBException hbe) {
-			updateTableData("ROLLBACK", dataBaseIndex);
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error updateParentRelationTableRow - ROLLBACK:  " + hbe.getMessage());
+				HB0711Logging.logWrite("ERROR HBPersonHandler  updateParentRelationTableRow:  " + hbe.getMessage());
 				HB0711Logging.printStackTraceToFile(hbe);
 			}
-			throw new HBException(" \nERROR updateParentRelationTableRow: " + hbe.getMessage());
+			throw new HBException(" \nERROR HBPersonHandler  updateParentRelationTableRow: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBPersonHandler  updateParentRelationTableRow: ", committed, dataBaseIndex);
 		}
 	}
 
@@ -6397,7 +6429,7 @@ class AddPersonRecord extends HBBusinessLayer {
 	long createPersonRecord(String refText) throws HBException {
 		String selectString;
 		this.reference = refText;
-
+		boolean committed = false;
 		newPersonTablePID = lastRowPID(personTable, dataBaseIndex) + 1;
 		firstPersonTablePID = firstRowPID(personTable, dataBaseIndex);
 		newPersonNameTablePID = lastRowPID(personNameTable, dataBaseIndex) + 1;
@@ -6441,29 +6473,21 @@ class AddPersonRecord extends HBBusinessLayer {
 
 	// End transaction and COMMIT
 			updateTableData("COMMIT", dataBaseIndex);
-
+			committed = true;
+			
 	// Close all used result sets
 			personNameElementTableResultSet.close();
-
 			return newPersonTablePID;
 
-		} catch (HBException hbe) {
-			System.out.println(" HBPersonHandler - addPerson - HBEexception: " + hbe.getMessage());
-			updateTableData("ROLLBACK", dataBaseIndex);
+		} catch (HBException | SQLException hbe) {
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("ERROR HBPersonHandler - createPersonRecord :  " + hbe.getMessage());
+				HB0711Logging.logWrite("ERROR HBPersonHandler - createPersonRecord:  " + hbe.getMessage());
 				HB0711Logging.printStackTraceToFile(hbe);
 			}
-			throw new HBException(" HBPersonHandler - createPersonRecord - HBEexception: " + hbe.getMessage());
-
-		} catch (SQLException sqle) {
-			System.out.println(" HBPersonHandler - createPersonRecord ROLLBACK: \n" + sqle.getMessage());
-			updateTableData("ROLLBACK", dataBaseIndex);
-			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("ERROR HBPersonHandler - createPersonRecord - ROLLBACK:  " + sqle.getMessage());
-				HB0711Logging.printStackTraceToFile(sqle);
-			}
-			throw new HBException(" HBPersonHandler - createPersonRecord ROLLBACK: \n " + sqle.getMessage());
+			throw new HBException(" ERROR HBPersonHandler - createPersonRecord: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBPersonHandler - createPersonRecord: ", committed, dataBaseIndex);
 		}
 	}
 
@@ -6507,8 +6531,7 @@ class AddPersonRecord extends HBBusinessLayer {
 				index++;
 			}
 		} catch (SQLException sqle) {
-			System.out.println(" HBPersonHandler updateEventRole list: " + sqle.getMessage());
-			throw new HBException(" HBPersonHandler updateEventRole list: " + sqle.getMessage());
+			throw new HBException(" ERROR HBPersonHandler updateEventRole list: " + sqle.getMessage());
 		}
 	}
 
@@ -6524,7 +6547,6 @@ class AddPersonRecord extends HBBusinessLayer {
 			int nrOfRows = parentRoles.getRow();
 			if (HGlobal.DEBUG)
 				System.out.println(" Parrent #roles: " + nrOfRows);
-
 			parentRoleList = new String[nrOfRows];
 			parentRoleType = new int[nrOfRows];
 			int index = 0;
@@ -6540,8 +6562,7 @@ class AddPersonRecord extends HBBusinessLayer {
 				index++;
 			}
 		} catch (SQLException sqle) {
-			System.out.println(" HBPersonHandler updateParentRoles: " + sqle.getMessage());
-			sqle.printStackTrace();
+			throw new HBException(" ERROR HBPersonHandler updateEventRole list: " + sqle.getMessage());
 		}
 	}
 

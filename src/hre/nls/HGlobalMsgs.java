@@ -67,6 +67,13 @@ public class HGlobalMsgs extends NLS {
 	public static String Text_118;
 	public static String Text_119;
 
+	public static String Text_120;
+	public static String Text_121;
+	public static String Text_122;
+	public static String Text_123;
+	public static String Text_124;
+	public static String Text_125;
+
 	public HGlobalMsgs(String guiLanguage) {
 		// set the Bundle Name to the requested language
 		BUNDLE_NAME = "hre.nls.HGlobal-" + guiLanguage;	//$NON-NLS-1$

@@ -58,6 +58,8 @@ package hre.bila;
  *v0.05.0034  2026-07-01 - Removed dropped fieldsT736 handling to enable T736 add/update (D Ferguson)
  * 			  2026-07-04 - Return new T734 fields to enable Source Element to be a PID (D Ferguson)
  * 			  2026-06-11 - Updates to hnadle all revised T734 data and updates (D Ferguson)
+ * 			  2026-11-27 - Claude report 2026-11-21 - C1. Autocommit not reset to ON (N. Tolleshaug)
+ * 			  2026-11-28 Claude report 2026-11-21 - C1. updated error handling (N. Tolleshaug)
  * *******************************************************************************************
  * Accuracy numerical definitions
  * 		3 = an original source, close in time to the event
@@ -80,6 +82,7 @@ package hre.bila;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.HashMap;
+//import java.util.Map;
 import java.util.Map;
 
 import hre.gui.HG0507SelectPerson;
@@ -150,8 +153,8 @@ public class HBCitationSourceHandler extends HBBusinessLayer {
 // Data for source element definition
 	String sourceElementIdent, sourceElementLanguage, sourceElementName;
 
-	// Records the Source element changes from HG0566EditSource
-	HashMap<String,Object> elementNameDataChanges = new HashMap<String,Object>();
+// Records the Source element changes from HG0566EditSource
+	private HashMap<String, Object[]> elementNameDataChanges = new HashMap<String, Object[]>();
 
 /**
  * public String[] getAccuracyData()
@@ -212,7 +215,7 @@ public class HBCitationSourceHandler extends HBBusinessLayer {
 	}
 
 /**
- *
+ * public void setCitedTableData(String citedTableName, long citedRecordRPID)
  * @param citedTableName
  * @param citedRecordRPID
  * @throws HBException
@@ -361,6 +364,7 @@ public class HBCitationSourceHandler extends HBBusinessLayer {
  * 3 - Delete source citations
  */
 	public void deleteSourceRecord(long sourceTablePID) throws HBException {
+		Boolean committed = false;
 		ResultSet sourceTabelRS, sourceElementDataRS, sourecRespositoryLinkRS;
 		this.sourceTablePID = sourceTablePID;
 		dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
@@ -370,9 +374,10 @@ public class HBCitationSourceHandler extends HBBusinessLayer {
 		sourceElementDataRS = requestTableData(selectString, dataBaseIndex);
 		selectString = setSelectSQL("*", sourceLinkTable, " SORC_RPID = " + sourceTablePID);
 		sourecRespositoryLinkRS = requestTableData(selectString, dataBaseIndex);
+
 	// Start transaction
-		updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 		try {
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 	// Delete source
 			sourceTabelRS.first();
 			sourceTabelRS.deleteRow();
@@ -388,11 +393,15 @@ public class HBCitationSourceHandler extends HBBusinessLayer {
 			}
 	// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
-		} catch (SQLException sqle) {
-	// Roll back transaction
-			updateTableData("ROLLBACK", dataBaseIndex);
-			sqle.printStackTrace();
-			throw new HBException(" deleteCitationRecord() error:  " + sqle.getMessage());
+			committed = true;
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR deleteCitationRecord():  " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException(" ERROR deleteCitationRecord(): " + hbe.getMessage());
+		} finally {
+			catchFinalException(" ERROR deleteCitationRecord():  ", committed, dataBaseIndex);
 		}
 	}
 
@@ -462,6 +471,7 @@ public class HBCitationSourceHandler extends HBBusinessLayer {
  * @throws HBException
  */
 	public void deleteSourceDefinition(long T737tablePID) throws HBException {
+		boolean committed = false;
 		ResultSet sourceTableRS = null, sourceDefinTableRS = null;
 		selectString = setSelectSQL("*", sourceTable, "SORC_DEF_RPID = " + T737tablePID);
 		sourceTableRS = requestTableData(selectString, dataBaseIndex);
@@ -479,14 +489,17 @@ public class HBCitationSourceHandler extends HBBusinessLayer {
 			sourceDefinTableRS.deleteRow();
 			sourceDefinTableRS.close();
 		// End transaction
-			 updateTableData("COMMIT", dataBaseIndex);
+			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
 			pointManageSourceType.resetSorceDefinTable();
-		} catch (SQLException sqle) {
-	   // Roll back transaction
-			updateTableData("ROLLBACK", dataBaseIndex);
-			System.out.println(" deleteSourceDefinition error: " + sqle.getMessage());
-			sqle.printStackTrace();
-			throw new HBException(" deleteSourceDefinition error: " + sqle.getMessage());
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR deleteSourceDefinition:  " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException(" ERRROR deleteSourceDefinition: " + hbe.getMessage());
+		} finally {
+			catchFinalException(" ERRROR deleteSourceDefinition: ", committed, dataBaseIndex);
 		}
 	}
 
@@ -633,7 +646,7 @@ public class HBCitationSourceHandler extends HBBusinessLayer {
  * @return
  * @throws HBException
  */
-	public Object[][] getCitationSourceData(long eventPID, String tableName) throws HBException {
+	public Object[][] getCitationSourceData(long citedTablePID, String tableName) throws HBException {
 		ResultSet eventCitationRS, eventSourcRS;
 		int index = 0;
 		long sourcePID;
@@ -641,7 +654,7 @@ public class HBCitationSourceHandler extends HBBusinessLayer {
 		String sourceTitle;
 		Object[][] citationTableData = null;
 		dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
-		selectString = setSelectSQL("*", citationTable, "CITED_RPID = " + eventPID + " AND OWNER_TYPE = '" + tableName + "'");
+		selectString = setSelectSQL("*", citationTable, "CITED_RPID = " + citedTablePID + " AND OWNER_TYPE = '" + tableName + "'");
 		eventCitationRS = requestTableData(selectString, dataBaseIndex);
 		try {
 			eventCitationRS.last();
@@ -1073,6 +1086,7 @@ public class HBCitationSourceHandler extends HBBusinessLayer {
 	public void saveCitedData(long citationTablePID, Object[] saveCitedData, int[] accuracySave) throws HBException{
 		ResultSet eventCitationRS, eventSourcRS;
 		long sourcePID, memoTablePID;
+		//System.out.println(" saveCitedData: " + citationTablePID);
 		dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
 		pointHREmemo = new HREmemo(pointDBlayer, dataBaseIndex);
 		selectString = setSelectSQL("*", citationTable, " PID = " + citationTablePID);
@@ -1087,6 +1101,7 @@ public class HBCitationSourceHandler extends HBBusinessLayer {
 			eventCitationRS.updateString("CITN_REF", (String)saveCitedData[0]);
 			eventCitationRS.updateLong("ASSESSOR_RPID", (long)saveCitedData[5]);
 			sourcePID = eventCitationRS.getLong("SORC_RPID");
+
 			selectString = setSelectSQL("*", sourceTable, "PID = " + sourcePID);
 			eventSourcRS = requestTableData(selectString, dataBaseIndex);
 			eventSourcRS.first();
@@ -1099,12 +1114,14 @@ public class HBCitationSourceHandler extends HBBusinessLayer {
 				eventCitationRS.updateLong("CITN_DETAIL_RPID", pointHREmemo.addMemoRecord((String)saveCitedData[3]));
 			else
 				pointHREmemo.findT167_MEMOrecord((String)saveCitedData[3], memoTablePID);
+
 	// Update or create memo text
 			memoTablePID = eventCitationRS.getLong("CITN_MEMO_RPID");
 			if (memoTablePID == null_RPID)
 				eventCitationRS.updateLong("CITN_MEMO_RPID", pointHREmemo.addMemoRecord((String)saveCitedData[4]));
 			else
 				pointHREmemo.findT167_MEMOrecord((String)saveCitedData[4], memoTablePID);
+
 	// Update tables
 			eventCitationRS.updateRow();
 			eventSourcRS.updateRow();
@@ -1220,9 +1237,10 @@ public class HBCitationSourceHandler extends HBBusinessLayer {
  * @param elementNumber
  * @param elementDataObject
  */
-	public void updateElementDataChangeList(String elementName, String elementNumber, Object elementDataObject) {
+	public void updateElementDataChangeList(String elementName, String elementNumber, Object[] elementDataObject) {
 		if (HGlobal.DEBUG)
-			System.out.println(" updateElementDataChangeList(): " +  elementName + "/" + elementNumber);
+			System.out.println(" updateElementDataChangeList(): " +  elementNumber + "/" + elementName
+					+ " Data: "+ elementDataObject[0] + "/" + elementDataObject[1] + "/" + elementDataObject[2]);
 		elementNameDataChanges.put(elementNumber, elementDataObject);
 	}
 
@@ -1230,16 +1248,24 @@ public class HBCitationSourceHandler extends HBBusinessLayer {
  * public void createSourceElementDataRecords(long sourcePID)
  * @param sourceTablePID
  * @throws HBException
+ * // Print keys and values
+for (String i : capitalCities.keySet()) {
+  System.out.println("key: " + i + " value: " + capitalCities.get(i));
+}
  */
 	public void createSourceElementDataRecords(boolean add) throws HBException {
 		ResultSet sourceElementDataRS;
+		Object[] elementDataObj;
+
 		dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
 		nextSourceElementDataPID = lastRowPID(sourceDataTable, pointOpenProject) + 1;
 		selectString = setSelectSQL("*", sourceDataTable, " PID = " + (nextSourceElementDataPID - 1));
-		if (add) sourceTablePID = nextSourceTablePID; // Why ?
+	// new elementda from edit with edited source or new element for a new copy with new PID
+		if (add) sourceTablePID = nextSourceTablePID;
 		sourceElementDataRS = requestTableData(selectString, dataBaseIndex);
+
 	// Loop HashMap
-		for (Map.Entry<String, Object> entry : elementNameDataChanges.entrySet()) {
+		for (Map.Entry<String, Object[]> entry : elementNameDataChanges.entrySet()) {
 			sourceElementNumber = entry.getKey();
 			elementDataObj = (Object[]) entry.getValue();
 			sourceElementText = (String) elementDataObj[0];
@@ -1270,11 +1296,12 @@ public class HBCitationSourceHandler extends HBBusinessLayer {
 				if (elementNameDataChanges.containsKey(sourceElementNumber)) {
 					elementDataObj = (Object[]) elementNameDataChanges.get(sourceElementNumber);
 					elementNameDataChanges.remove(sourceElementNumber);
-					// Extract the 3 values from the data object
+				// Extract the 3 values from the data object
 					sourceElementDataRS.updateString("SORC_ELMNT_DATA", (String) elementDataObj[0]);
 					sourceElementDataRS.updateLong("SORC_ELEMNT_BASE_RPID", (long) elementDataObj[1]);
 					sourceElementDataRS.updateInt("SORC_ELEMNT_BASE_TYPE", (int) elementDataObj[2]);
 					sourceElementDataRS.updateRow();
+					//elementNameDataChanges.remove(sourceElementNumber); **** Fails
 				}
 			}
 		// If new elementa are edite - create new elements

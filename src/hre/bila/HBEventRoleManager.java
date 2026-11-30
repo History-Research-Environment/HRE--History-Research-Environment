@@ -26,6 +26,9 @@ package hre.bila;
  * v0.05.0034 2026-09-05 Removed JOption message when no roles found (N. Tolleshaug)
  * 			  2026-09-07 Fixed getEventRoleSentence; never got T168 LONG_SENT data (D Ferguson)
  * 			  2026-09-13 Fixed routines not handling role sentence > 500 chars (D Ferguson)
+ * 			  2026-11-03 Updates for primary assoc nad primary number (N. Tolleshaug)
+ * 			  2026-11-27 Claude report 2026-11-21 - C1. Autocommit not reset to ON (N. Tolleshaug)
+ * 			  2026-11-28 Claude report 2026-11-21 - deleteEventType(  Improved (N. Tolleshaug)
  ************************************************************************************************/
 
 import java.io.IOException;
@@ -136,7 +139,7 @@ public class HBEventRoleManager extends HBBusinessLayer {
 	}
 
 	public Object[][] getRolesDataForEvent(int eventType, String selectRoles) throws HBException {
-		dataEventRoles(eventType);
+		dataEventRoles(eventType, selectRoles);
 		return eventRoleData;
 	}
 
@@ -569,10 +572,10 @@ public class HBEventRoleManager extends HBBusinessLayer {
  * @return eventRoleData
  * @throws HBException
  */
-	private void dataEventRoles(int eventType) throws HBException {
+	private void dataEventRoles(int eventType, String selectRoles) throws HBException {
 		int nrOfRows;
 		dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
-		ResultSet eventRoles = pointLibraryResultSet.getRoleListRS(eventType, "", dataBaseIndex);
+		ResultSet eventRoles = pointLibraryResultSet.getRoleListRS(eventType, selectRoles, dataBaseIndex);
 		try {
 			if (isResultSetEmpty(eventRoles))
 				nrOfRows = 0;
@@ -1109,21 +1112,21 @@ public class HBEventRoleManager extends HBBusinessLayer {
  * @throws HBException
  */
 	public int deleteEventType(int eventTypeNumber) throws HBException {
+		boolean committed = false;
 		long roleSentencePID;
 		ResultSet T460_EventDefsRS, T450_EventsRS, T461_EventRoleRS;
 		dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
 		//System.out.println(" Event Type number: " + eventTypeNumber);
 		selectString = setSelectSQL("*", eventTable, "EVNT_TYPE = " + eventTypeNumber);
 		T450_EventsRS = requestTableData(selectString, dataBaseIndex);
-	// Start transaction
-		updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
-		try {
+		try {	
 			if (!isResultSetEmpty(T450_EventsRS)) {
 				//System.out.println(" -> Event type " + eventTypeNumber + " in use! ");
 			// End transaction
-				updateTableData("COMMIT", dataBaseIndex);
 				return 1;
 			}
+		// Start transaction		
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			selectString = setSelectSQL("*", eventDefnTable, "EVNT_TYPE = " + eventTypeNumber + " AND LANG_CODE = '" + lang_code + "'");
 			T460_EventDefsRS = requestTableData(selectString, dataBaseIndex);
 			selectString = setSelectSQL("*", eventRoleTable, "EVNT_TYPE = " + eventTypeNumber);
@@ -1133,28 +1136,36 @@ public class HBEventRoleManager extends HBBusinessLayer {
 				T460_EventDefsRS.first();
 				T460_EventDefsRS.deleteRow();
 			// End transaction
-				updateTableData("COMMIT", dataBaseIndex);
-				return 0;
+				//updateTableData("COMMIT", dataBaseIndex);
+				//committed = true;
+				//return 0;  // Ckeck 27.11.2026 NTo
+			} else {
+				T461_EventRoleRS.beforeFirst();
+				while (T461_EventRoleRS.next()) {
+					roleSentencePID = T461_EventRoleRS.getLong("ROLE_SENTENCE_RPID");
+					T461_EventRoleRS.deleteRow();
+					if (roleSentencePID != null_RPID) deleteSentenseSet(roleSentencePID);
+				}
+				T460_EventDefsRS.first();
+				T460_EventDefsRS.deleteRow();
+			// Close ResultSet's
+				T460_EventDefsRS.close();
+				T450_EventsRS.close();
+				T461_EventRoleRS.close();
 			}
-			T461_EventRoleRS.beforeFirst();
-			while (T461_EventRoleRS.next()) {
-				roleSentencePID = T461_EventRoleRS.getLong("ROLE_SENTENCE_RPID");
-				T461_EventRoleRS.deleteRow();
-				if (roleSentencePID != null_RPID) deleteSentenseSet(roleSentencePID);
-			}
-			T460_EventDefsRS.first();
-			T460_EventDefsRS.deleteRow();
-			T460_EventDefsRS.close();
-			T450_EventsRS.close();
-			T461_EventRoleRS.close();
 		// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
 			return 0;
-		} catch (SQLException sqle) {
-		// Roll back transaction
-			updateTableData("ROLLBACK", dataBaseIndex);
-			sqle.printStackTrace();
-			throw new HBException(" HBEventRoleManager - deleteEventType error: " + sqle.getMessage());
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBEventRoleManager - deleteEventType:  " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException(" ERROR HBEventRoleManager - deleteEventType: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBEventRoleManager - deleteEventType:  ", committed, dataBaseIndex);
 		}
 	}
 
@@ -1217,12 +1228,13 @@ public class HBEventRoleManager extends HBBusinessLayer {
  * @throws HBException
  */
 	private int deleteRoleAction() throws HBException {
+		boolean committed = false;
 		ResultSet T461_EventRoleRS;
 		T461_EventRoleRS = requestTableData(selectString, dataBaseIndex);
 
 	// Start transaction
-		updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 		try {
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			if (isResultSetEmpty(T461_EventRoleRS)) return 3;
 			T461_EventRoleRS.beforeFirst();
 			while (T461_EventRoleRS.next()) {
@@ -1233,12 +1245,17 @@ public class HBEventRoleManager extends HBBusinessLayer {
 			T461_EventRoleRS.close();
 		// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
 			return 0;
-		} catch (SQLException sqle) {
-		// Roll back transaction
-			updateTableData("ROLLBACK", dataBaseIndex);
-			sqle.printStackTrace();
-			throw new HBException(" HBEventRoleManager - deleteEventRoles: " + sqle.getMessage());
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR: HBEventRoleManager - deleteEventRoles: " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException(" ERROR: HBEventRoleManager - deleteEventRoles: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBEventRoleManager - deleteEventRoles: ", committed, dataBaseIndex);
 		}
 	}
 

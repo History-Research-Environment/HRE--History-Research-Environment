@@ -11,6 +11,7 @@ package hre.gui;
  *			  2025-12-29 NLS update (D Ferguson)
  *			  2026-01-07 Log catch block msgs (D Ferguson)
  * v0.05.0034 2026-07-04 Change tableSourceElmntDataValues to Object for new T734 fields (D Ferguson)
+ *  		  2026-11-27 Claude report 2026-11-21 - C1. Autocommit not reset to ON (N. Tolleshaug)
  ************************************************************************************/
 
 import java.awt.event.ActionEvent;
@@ -183,6 +184,7 @@ public class HG0566CopySource extends HG0566EditSource {
 			@Override
 			public void actionPerformed(ActionEvent actEvent) {
 				// Execute validation checks on the Title/Abbrev being present and source templates being valid format
+				boolean committed = false;
 				int check;
 				try {
 					check = validateBeforeSave();
@@ -212,16 +214,9 @@ public class HG0566CopySource extends HG0566EditSource {
 					pointManageSource.resetSourceTable(true);
 				// End transaction
 					pointCitationSourceHandler.updateTableData("COMMIT", dataBaseIndex);	//$NON-NLS-1$
-				} catch (HBException hbe) {
-				// Roll back transaction if error occurs
-					try {
-						pointCitationSourceHandler.updateTableData("ROLLBACK", dataBaseIndex); //$NON-NLS-1$
-					} catch (HBException hber) {
-						if (HGlobal.writeLogs) {
-							HB0711Logging.logWrite("ERROR: in HG0566Copy copy Source rollback: " + hbe.getMessage()); //$NON-NLS-1$
-							HB0711Logging.printStackTraceToFile(hbe);
-						}
-					}
+					committed = true;
+					
+				} catch (HBException hbe) {			
 					if (HGlobal.writeLogs)
 						HB0711Logging.logWrite("ERROR: in HG0566Copy update Source: " + hbe.getMessage()); //$NON-NLS-1$
 					hbe.printStackTrace();
@@ -233,6 +228,9 @@ public class HG0566CopySource extends HG0566EditSource {
 							JOptionPane.ERROR_MESSAGE);
 					// Exit this screen
 					pointEditSource.dispose();
+				} finally {
+			// Rollback and reset autocommit ON
+					pointCitationSourceHandler.catchFinalException(" ERROR: in HG0566Copy update Source  ", committed, dataBaseIndex);
 				}
 				// Source copy completed
 				if (HGlobal.writeLogs)

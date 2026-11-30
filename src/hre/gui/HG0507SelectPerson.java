@@ -38,6 +38,7 @@
  * 			  2026-10-03 Implemented interface TransferSelectedPerson (N. Tolleshaug)
  * 			  2026-10-04 Updated SelectPerson handling of set focusperson (N. Tolleshaug)
  * 			  2026-10-04 Add connectivity to HG0667RelationChart (D Ferguson)
+ * 			  2026-11-02 Change combo_Relationships to hide correctly (D Ferguson)
 *************************************************************************************
  * Notes for incomplete code still requiring attention
  * NOTE03 need to recognise the current setting of the person name style (fails somehow)
@@ -125,7 +126,7 @@ public class HG0507SelectPerson extends HG0450SuperDialog {
 	long null_RPID  = 1999999999999999L;
 	long proOffset  = 1000000000000000L;
 	int dataBaseIndex;
-// Controls the added memo panel
+	// Controls the added memo panel
 	public boolean additionalPanel = true; // Turned off in HG0566EditSource
 
 	public TransferSelectedPerson pointSelectInterface;  // Pointer to interface to return selected personPID
@@ -374,7 +375,7 @@ public class HG0507SelectPerson extends HG0450SuperDialog {
 		persRolePanel.add(lbl_PersonName, "cell 0 0, alignx left"); //$NON-NLS-1$
 
 		comboBox_Relationships = new JComboBox<>();
-		persRolePanel.add(comboBox_Relationships, "cell 1 0, alignx left"); //$NON-NLS-1$
+		persRolePanel.add(comboBox_Relationships, "cell 1 0, alignx left, hidemode 3"); //$NON-NLS-1$
 
 		contents.add(persRolePanel, "cell 0 0, grow, hidemode 3"); //$NON-NLS-1$
 		pack();
@@ -908,6 +909,7 @@ public class HG0507SelectPerson extends HG0450SuperDialog {
 							}
 				// Only used to select HG0566-Source element names
 					pointCitationSourceHandler.updatePersonName(personPID);
+					dispose();
 				}
 			}
 		});

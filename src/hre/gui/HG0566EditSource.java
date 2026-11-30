@@ -51,6 +51,7 @@ package hre.gui;
  *			  2026-06-12 and do updating of person names in Element value fields (D Ferguson)
   *			  2026-07-15 Fix for 33.29 - Source copy problem (N. Tolleshaug)
   *			  2026-07-16 Stop element cell selection turning on Save (D Ferguson)
+  *			  2026-11-29 Fix Claude-found bug A1 (D Ferguson)
  *************************************************************************************************
  * Note on future functionality:
  * The T734 data structure allows for an Element text value to be user-input OR be a Person's
@@ -144,6 +145,7 @@ public class HG0566EditSource extends HG0450SuperDialog {
 	HBRepositoryHandler pointRepositoryHandler;
 	HBReportHandler pointReportHandler;
 	HG0507SelectPerson pointSelectPerson;
+	HG0566EditSource pointEditSource = this;
 
 	long null_RPID  = 1999999999999999L;
 	long proOffset  = 1000000000000000L;
@@ -152,7 +154,6 @@ public class HG0566EditSource extends HG0450SuperDialog {
 
 	private JPanel contents;
 
-	HG0566EditSource pointEditSource = this;
 	String citeOwnerType = "T736"; // Cited owner type to identify source table name  //$NON-NLS-1$
 	String footTextType = "";	//$NON-NLS-1$
 	Font font;
@@ -1419,16 +1420,16 @@ public class HG0566EditSource extends HG0450SuperDialog {
 		// 		still has no baseRPID value. These must be imported TMG elements which were intended to
 		// 		receive one of these Person values, so we match them to a saved grpRPID value.
 		// 		Example: suppose we have Element# '07031' (for [HOUSEHOLD]) with a null_RPID.
-		// 		We save the stored grp7RPID and gr7Name value as its values.
+		// 		We save the stored grp7RPID and grp7Name value as its values.
 		// Start the STEP 1 process:
 		Long grp6RPID = null_RPID, grp7RPID = null_RPID , grp8RPID = null_RPID, grp9RPID = null_RPID, grp10RPID = null_RPID;
 		String grp6Name = "", grp7Name = "" , grp8Name = "", grp9Name = "", grp10Name = ""; //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$ //$NON-NLS-5$
 		boolean grpRPIDFound = false;
 		for (int i = 0; i < objectSourceElmntDataValues.length; i++) {
 			// If the Element DATA is empty and the Element RPID is NOT the nullRPID, then
-			// the RPID is the PID of a Person (if the BASE_TYPE=0) so get the Person's
-			// RPID and save it for nay special grp NN000 entries..
-			if ((String)objectSourceElmntDataValues[i][1] == ""			// no text		//$NON-NLS-1$
+			// the RPID is the PID of a Person (if the BASE_TYPE=0) so go get the Person's
+			// RPID and save it for any special grp NN000 entries..
+			if (objectSourceElmntDataValues[i][1].equals("")		// no text		//$NON-NLS-1$
 					&& (int)objectSourceElmntDataValues[i][3] == 0		// RPID is for a Person
 					&& (long)objectSourceElmntDataValues[i][2] != null_RPID)  {
 				// if this is a special grp NN000 entry, get and save the Person RPID and Name
@@ -1800,7 +1801,7 @@ public class HG0566EditSource extends HG0450SuperDialog {
 
 /**
  * public void resetElementName(long personPID)
- * @param personPID - the PID selected in HG0507, as above
+ * @param personPID - the PID selected in HG0507; driven from the CitationSourceHandler.updatePersonName
  */
 	public void resetElementName(long personPID) {
 		try {

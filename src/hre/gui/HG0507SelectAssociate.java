@@ -25,6 +25,10 @@ package hre.gui;
  * 			  2026-08-28 Implemented Preferred name for associate (N. Tolleshaug)
  * 			  2026-09-03 Update NLS (D Ferguson)
  * 			  2026-10-04 Updated SelectPerson handling of set focusperson (N. Tolleshaug)
+ *  		  2026-11-03 Handling of primary assoc nad primary number (N. Tolleshaug)
+ *  		  2026-11-04 Handling of sorting assoc according to sequence number(N. Tolleshaug)
+ *  		  2026-11-08 Fix for always add P# to associate (N. Tolleshaug)
+ *  		  2026-11-24 Update NLS (D Ferguson)
  **************************************************************************************/
 
 import java.awt.event.ActionEvent;
@@ -33,6 +37,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 import javax.swing.DefaultComboBoxModel;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -58,6 +63,9 @@ public class HG0507SelectAssociate extends HG0507SelectPerson {
 	HBWhereWhenHandler pointWhereWhenHandler;
 	HG0507SelectAssociate pointSelectAssociate = this;
 	HBEventRoleManager pointEventRoleManager;
+	JCheckBox primaryRole;
+	String selectRoles = "";	//$NON-NLS-1$
+	boolean primaryAssoc = false;
 
 	Object[][] roleData;
 	String[] assocRoleNames;
@@ -66,7 +74,7 @@ public class HG0507SelectAssociate extends HG0507SelectPerson {
 	Object[] assocRelationData = null;
 	String memoString;
 	long assocTablePID, assocPersonRPID;
-	int selectedIndex = 0, rows = 0;
+	int selectedIndex = 0, rows = 0, primaryNumber = 0, nextPrimaryNumber = 0, nextSequenceNumber = 1;
 
 /**
  * HG0507SelectAssociate constructor
@@ -97,12 +105,18 @@ public class HG0507SelectAssociate extends HG0507SelectPerson {
 		pointWhereWhenHandler = pointOpenProject.getWhereWhenHandler();
 
 	// Get the selected Persons PID, Role#, Name and sexNum code
+		//int assocIndex = tableAssocsData[indexInAssocTable][2];
 		assocRelationData = pointWhereWhenHandler.getAssocTableData(indexInAssocTable);
 	/**
 		assocRelationData  content:
 				[0] = assocTablePID, [1] = eventRoleCode, [2] = personName.trim(),
-			    [3] = sexNum, [4] = eventTablePID;
+			    [3] = sexNum, [4] = eventTablePID, [5] = primaryNumber, [6] = primaryAssoc;
     */
+
+	// Calculate the next primary number/return the next free number
+		nextPrimaryNumber = pointWhereWhenHandler.getNextPrimNumber();
+		nextSequenceNumber = pointWhereWhenHandler.getNexSequenceNumber();
+
 	// Decode the sex number value to a String code (U/F/M)
 		if (assocRelationData != null) {
 			int sexNum = (int) assocRelationData[3];
@@ -113,6 +127,9 @@ public class HG0507SelectAssociate extends HG0507SelectPerson {
 		// Get the PID for the event table 	- T450_EVNT
 			ownerTablePID = (long) assocRelationData[0];
 			eventTablePID = (long) assocRelationData[4];
+		// Set the assoc primary number
+			primaryNumber = (int) assocRelationData[5];
+			primaryAssoc = (boolean) assocRelationData[6];
 
 			if(HGlobal.DEBUG && HGlobal.writeLogs)
 				HB0711Logging.logWrite("Status: in HG0507SelAssoc AssocData: " 		//$NON-NLS-1$
@@ -161,10 +178,27 @@ public class HG0507SelectAssociate extends HG0507SelectPerson {
 		// Set up listener for preferred name
 			activatePrefNameListener();
 		}
-	// Get the role data for this event type
-		// roleData[i][0] = EVNT_ROLE_NAME		roleData[i][1] = EVNT_ROLE_NUM
-		// roleData[i][2] = EVNT_ROLE_SEQ		roleData[i][3] = KEY_ASSOC - boolean
-		roleData = pointEventRoleManager.getRolesDataForEvent(eventNumber, ""); //$NON-NLS-1$
+
+	/** Get the role data for this event type
+			roleData[i][0] = EVNT_ROLE_NAME
+			roleData[i][1] = EVNT_ROLE_NUM
+			roleData[i][2] = EVNT_ROLE_SEQ
+			roleData[i][3] = KEY_ASSOC - boolean
+	*/
+
+		if (primaryAssoc) {
+			selectRoles = " AND KEY_ASSOC =  TRUE";		//$NON-NLS-1$
+		} else {
+			selectRoles = " AND KEY_ASSOC =  FALSE";		//$NON-NLS-1$
+		}
+
+		if (HGlobal.DEBUG)
+			System.out.println(" Primary number: " + primaryNumber				//$NON-NLS-1$
+							+ " Select Roles: "+ selectRoles 					//$NON-NLS-1$
+							+ " Next primary number: " + nextPrimaryNumber		//$NON-NLS-1$
+							+ " Next seqnr: " + nextSequenceNumber);			//$NON-NLS-1$
+
+		roleData = pointEventRoleManager.getRolesDataForEvent(eventNumber, selectRoles);
 
 	// Update event memo
 	// Disable memoText listener first
@@ -191,8 +225,10 @@ public class HG0507SelectAssociate extends HG0507SelectPerson {
 			assocRoleNumbers[i] = (Integer)roleData[i][1];
 			assocRoleKey[i] = (boolean)roleData[i][3];
 		}
+
 	// Load the combobox with rolenames
 	    updateComboPanel(comboBox_Relationships, assocRoleNames);
+
 	// Find first Key assoc in role list and make it the default displayed
 		for (int i= 0; i < roleData.length; i++)	{
 			if (assocRoleKey[i]) {
@@ -201,6 +237,9 @@ public class HG0507SelectAssociate extends HG0507SelectPerson {
 			}
 		}
 		comboBox_Relationships.setVisible(true);
+
+		primaryRole = new JCheckBox(HG05070Msgs.Text_154, primaryAssoc);		//  Primary Associate
+		persRolePanel.add(primaryRole, "cell 1 0, alignx left, gapx 10");		//$NON-NLS-1$
 
 	// Remove the Sentence Editor button from screen for Add Assoc case
 		if (addRelation) btn_Sentence.setVisible(false);
@@ -216,7 +255,8 @@ public class HG0507SelectAssociate extends HG0507SelectPerson {
 					int selectedAssociateRole = comboBox_Relationships.getSelectedIndex();
 					int roleNumber = (int) roleData[selectedAssociateRole][1];
 					if (addRelation) {
-						assocTablePID = pointWhereWhenHandler.createAssocTableRow(roleNumber, personPID);
+						assocTablePID = pointWhereWhenHandler.createAssocTableRow(roleNumber, personPID,
+																	primaryAssoc, primaryNumber, nextSequenceNumber);
 						pointPersonHandler.setAssociateTablePID(assocTablePID);
 						if (memoEdited)
 							pointPersonHandler.createSelectGUIMemo(memoText.getText(),
@@ -225,7 +265,9 @@ public class HG0507SelectAssociate extends HG0507SelectPerson {
 						if (memoEdited)
 							pointPersonHandler.updateSelectGUIMemo(memoText.getText(),
 								(long)assocRelationData[0], pointPersonHandler.eventAssocTable);
-						pointWhereWhenHandler.updateAssocTableRow((long)assocRelationData[0], roleNumber);
+
+						pointWhereWhenHandler.updateAssocTableRow((long)assocRelationData[0],
+															roleNumber, primaryAssoc, primaryNumber, (int) assocRelationData[7]);
 
 						if (changedPrefName)
 							pointWhereWhenHandler.updateAssocPrefName((long)assocRelationData[0], assocPrefNamePID);
@@ -264,6 +306,45 @@ public class HG0507SelectAssociate extends HG0507SelectPerson {
 				}
 			}
 		});
+
+	// Action listener for primary role checkBox
+		primaryRole.addActionListener(new ActionListener() {
+			@Override
+			public void actionPerformed(ActionEvent e) {
+				// Handle checkbox events here
+				if (primaryRole.isSelected()) {
+					selectRoles = " AND KEY_ASSOC =  TRUE";		//$NON-NLS-1$
+					primaryAssoc = true;
+				// Change to primary
+					primaryNumber = nextPrimaryNumber;
+				} else {
+					selectRoles = " AND KEY_ASSOC =  FALSE";  	//$NON-NLS-1$
+					primaryAssoc = false;
+				// Change to non primary
+					primaryNumber = 0;
+				}
+				try {
+					roleData = pointEventRoleManager.getRolesDataForEvent(eventNumber,selectRoles);
+				// Collect assoc role data
+					assocRoleNames = new String[roleData.length];		// for role names
+					assocRoleNumbers = new int[roleData.length];		// for role numbers
+					assocRoleKey = new boolean[roleData.length];		// for key indicator
+					for (int i= 0; i < roleData.length; i++)	{
+						assocRoleNames[i] = (String)roleData[i][0];
+						assocRoleNumbers[i] = (Integer)roleData[i][1];
+						assocRoleKey[i] = (boolean)roleData[i][3];
+					}
+				// Load the combobox with rolenames
+				    updateComboPanel(comboBox_Relationships, assocRoleNames);
+				} catch (HBException hbe) {
+					if (HGlobal.writeLogs) {
+						HB0711Logging.logWrite("ERROR: in HG0507SelAssoc primary assoc select: " + hbe.getMessage()); //$NON-NLS-1$
+						HB0711Logging.printStackTraceToFile(hbe);
+					}
+				}
+			}
+		});
+
 	} // End HG0507SelectAssociate constructor
 
 /**

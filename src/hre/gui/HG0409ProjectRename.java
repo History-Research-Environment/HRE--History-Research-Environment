@@ -24,13 +24,13 @@ package hre.gui;
  * v0.03.0031 2024-10-01 Organize imports (D Ferguson)
  * 			  2024-11-30 Replace JoptionPane 'null' locations with 'contents' (D Ferguson)
  * v0.04.0032 2026-01-02 Logged catch block actions (D Ferguson)
+ * v0.05.0034 2026-11-16 Remove Project Summary button as full data can't be provided (D Ferguson)
  ************************************************************************************/
 
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.Point;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.FocusAdapter;
@@ -68,7 +68,6 @@ import javax.swing.table.TableModel;
 import javax.swing.table.TableRowSorter;
 
 import hre.bila.HB0711Logging;
-import hre.bila.HBException;
 import hre.bila.HBProjectHandler;
 import hre.nls.HG0409Msgs;
 import net.miginfocom.swing.MigLayout;
@@ -76,7 +75,7 @@ import net.miginfocom.swing.MigLayout;
 /**
  * Project Rename
  * @author R Thompson
- * @version v0.03.0032
+ * @version v0.05.0034
  * @since 2019-02-10
  */
 
@@ -135,16 +134,11 @@ public class HG0409ProjectRename extends HG0450SuperDialog {
 		JScrollPane scrollPane = new JScrollPane();
 		contents.add(scrollPane, "cell 0 2 2, grow"); //$NON-NLS-1$
 
-		JButton btn_Summary = new JButton(HG0409Msgs.Text_15);
-		btn_Summary.setToolTipText(HG0409Msgs.Text_16);
-		btn_Summary.setEnabled(false);				//Enable after project selection
-		contents.add(btn_Summary, "cell 0 3"); //$NON-NLS-1$
-
 		JLabel lbl_SelectProject = new JLabel(HG0409Msgs.Text_18);
 		lbl_SelectProject.setVisible(false);
-		contents.add(lbl_SelectProject, "cell 1 3"); //$NON-NLS-1$
+		contents.add(lbl_SelectProject, "cell 0 3"); //$NON-NLS-1$
 		JLabel lbl_ProjectNameData = new JLabel();
-		contents.add(lbl_ProjectNameData, "cell 1 3, gapx 10");	 //$NON-NLS-1$
+		contents.add(lbl_ProjectNameData, "cell 0 3, gapx 10");	 //$NON-NLS-1$
 
 		JSeparator separator = new JSeparator();
 		separator.setOpaque(true);
@@ -213,35 +207,6 @@ public class HG0409ProjectRename extends HG0450SuperDialog {
 /***
  * CREATE ACTION LISTENERS
 ***/
-		//buttons
-		btn_Summary.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent arg0) {
-                int[] selectedRow = table_Projects.getSelectedRows();
-                String [][] summaryData = null;
-				for (int i = 0; i < selectedRow.length; i++) {
-					String selectedProjectName = (String) table_Projects.getValueAt(selectedRow[i], 0);
-					try {
-						summaryData = pointProHand.getSummaryUserProjectAction(selectedProjectName);
-					} catch (HBException hbe) {
-						JOptionPane.showMessageDialog(contents, HG0409Msgs.Text_36
-								+  hbe.getMessage(), HG0409Msgs.Text_37,JOptionPane.ERROR_MESSAGE);
-						if (HGlobal.writeLogs) {
-							HB0711Logging.logWrite("ERROR: in HG0409 project summary error " + hbe.getMessage()); //$NON-NLS-1$
-							HB0711Logging.printStackTraceToFile(hbe);
-						}
-					}
-				}
-				if (summaryData != null) {
-					HG0414ProjectSummary summscreen = new HG0414ProjectSummary(summaryData);
-					summscreen.setModalityType(ModalityType.APPLICATION_MODAL);
-					Point xy = btn_Summary.getLocationOnScreen();          	  // Gets Summary button location on screen
-					summscreen.setLocation(xy.x + 50, xy.y);     			  // Sets screen top-left corner relative to that
-					summscreen.setVisible(true);
-				} else if (HGlobal.writeLogs) HB0711Logging.logWrite("Result: in HG0409 Summary data is null"); //$NON-NLS-1$
-			}
-		});
-
 		btn_Rename.addActionListener(new ActionListener() {
 			@Override
 			public void actionPerformed(ActionEvent arg0) {
@@ -309,8 +274,6 @@ public class HG0409ProjectRename extends HG0450SuperDialog {
 						lbl_SelectProject.setVisible(true);
 						lbl_ProjectNameData.setText(selectedProject);
 						lbl_ProjectNameData.setForeground(Color.BLACK);
-					// and enable the Summary button
-						btn_Summary.setEnabled(true);
 				}
 			}
 		});

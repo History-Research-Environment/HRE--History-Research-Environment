@@ -104,6 +104,8 @@ public class HG0506Msgs extends NLS {
 	public static String Text_95;
 	public static String Text_96;
 
+	public static String Text_99;
+
 	public HG0506Msgs(String guiLanguage) {
 		// set the Bundle Name to the requested language
 		BUNDLE_NAME = "hre.nls.HG0506-" + guiLanguage;  //$NON-NLS-1$

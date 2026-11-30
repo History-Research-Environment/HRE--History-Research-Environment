@@ -62,6 +62,7 @@ package hre.bila;
  *			  2026-03-01 - Completed NLS; log all catch blocks and other msgs (D Ferguson)
  *		      2026-07-01 - Added variable dvVersion = "V23" (N. Tolleshaug)
  *			  2026-07-03 - Removed method selectDataBase(String dBversion) (N. Tolleshaug)
+ * v0.05.0034 2026-11-07 - Set 1st row of Tree as selected by default (D Ferguson)
  ****************************************************************************************
  * NOTES ON INCOMPLETE FUNCTIONALITY
  ****************************************************************************************
@@ -155,7 +156,7 @@ public class HBTreeCreator extends HBBusinessLayer {
     	dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
 
         personTable = pointOpenProject.getT401Persons();
-        nameTable = pointOpenProject.getT402Names();   
+        nameTable = pointOpenProject.getT402Names();
 	}	// End HBTree constructor
 
 /**
@@ -534,6 +535,8 @@ public class HBTreeCreator extends HBBusinessLayer {
     	//Set focus person in tree
     	GenealogyPerson focusPerson = getFocusPerson(focusPersID);
     	tree.setFocusPerson(focusPerson);
+    	//Set 1st row selected
+    	tree.setSelectionRow(0);
     }
 
 /**
@@ -882,6 +885,8 @@ public class HBTreeCreator extends HBBusinessLayer {
 	           rootPerson = (GenealogyPerson)newRoot;
 	        }
 	        fireTreeStructureChanged(oldRoot);
+	    	//Set 1st row selected
+	    	tree.setSelectionRow(0);
 	    }
 //////////////// Fire events //////////////////////////////////////////////
 /**

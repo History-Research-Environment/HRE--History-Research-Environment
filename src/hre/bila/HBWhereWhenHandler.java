@@ -102,6 +102,10 @@ package hre.bila;
   * 		   2026-08-28 - Updated for save preferred event/assoc name (N.Tolleshaug)
   *			   2026-09-11 - Updated addToT451_EVNT_ASSOC according to V23 (N.Tolleshaug)
   *			   2026-10-15 - Fix to set selected role number for partner event (N.Tolleshaug)
+  *			   2026-11-03 - Handling of primary assoc nad primary number (N. Tolleshaug)
+  *			   2026-11-04 - Handling of sorting assoc according to sequence number (N. Tolleshaug)
+  *			   2026-11-16 - Update of sequence number for associates (N. Tolleshaug)
+  *			   2026-11-27 - Claude report 2026-11-21 - C1. Autocommit not reset to ON (N. Tolleshaug)
   *****************************************************************************************/
 import java.awt.Cursor;
 import java.awt.Dimension;
@@ -281,6 +285,18 @@ public class HBWhereWhenHandler extends HBBusinessLayer {
 		return pointEditEventRecord.getAssocTableData(indexInTable);
 	}
 	
+	public int getNextPrimNumber() {
+		return pointEditEventRecord.getNextPrimNumber();
+	}
+	
+	public int getNexSequenceNumber() {
+		return pointEditEventRecord.getNextSequenceNumber();
+	}
+	
+	public void updateAssocGUIseq(long eventPID, Object[][] tableAssocsData) throws HBException {
+		pointEditEventRecord.updateAssocGUIseq(eventPID, tableAssocsData);
+	}
+	
 	public String[] getPartnerNames(long partnerTablePID) throws HBException {
 		return pointEditEventRecord.getPartnerNames(partnerTablePID);
 	}
@@ -349,12 +365,12 @@ public class HBWhereWhenHandler extends HBBusinessLayer {
 		pointEditEventRecord.updateEventMemo(memodata);
 	}
 
-	public long createAssocTableRow(int roleNumber, long personPID) throws HBException {
-		return pointEditEventRecord.createAssocTableRow(roleNumber, personPID);
+	public long createAssocTableRow(int roleNumber, long personPID, boolean primAssoc, int pimaryNumber, int sequenceNumb) throws HBException {
+		return pointEditEventRecord.createAssocTableRow(roleNumber, personPID, primAssoc, pimaryNumber, sequenceNumb);
 	}
 
-	public long updateAssocTableRow(long assocTablePID, int roleNumber) throws HBException {
-		return pointEditEventRecord.updateAssocTableRow(assocTablePID, roleNumber);
+	public long updateAssocTableRow(long assocTablePID, int roleNumber, boolean primAssoc, int pimaryNumber, int sequenceNumb) throws HBException {
+		return pointEditEventRecord.updateAssocTableRow(assocTablePID, roleNumber, primAssoc, pimaryNumber, sequenceNumb);
 	}
 
 /**
@@ -1319,20 +1335,22 @@ public class HBWhereWhenHandler extends HBBusinessLayer {
 
 /**
  * public void deleteSingleEvent(long eventTablePID)
+ * Delete event with dates
  * @param assocPersonRPID
  * @throws HBException
  */
 	public void deleteSingleEvent(long eventTablePID) throws HBException {
-		// Delete event with dates
+		boolean committed = false;
 		ResultSet eventTableRS;
 		int dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
 		String selectString = setSelectSQL("*", eventTable, "PID = " + eventTablePID);
+		
 	// Start transaction
-		updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 		try {
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			eventTableRS = requestTableData(selectString, dataBaseIndex);
 			if (isResultSetEmpty(eventTableRS)) {
-				System.out.println(" deleteSingleEvent RS empty!");
+				System.out.println(" deleteSingleEvent ResultSet empty!");
 				return;
 			}
 			eventTableRS.beforeFirst();
@@ -1360,6 +1378,7 @@ public class HBWhereWhenHandler extends HBBusinessLayer {
 
 		// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
 
 		// Reload Result Set for person and names
 			pointOpenProject.reloadT401Persons();
@@ -1368,10 +1387,15 @@ public class HBWhereWhenHandler extends HBBusinessLayer {
 		// Reset Person Select
 			pointOpenProject.getPersonHandler().resetPersonSelect();
 
-		} catch (SQLException | HBException sqle) {
-			// Role back transaction
-			updateTableData("ROLLBACK", dataBaseIndex);
-			throw new HBException(" HBWhereWhenHandler - deleteSingleEvent: " + sqle.getMessage());
+		} catch (SQLException | HBException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBWhereWhenHandler - deleteSingleEvent:  " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException(" ERROR HBWhereWhenHandler - deleteSingleEvent: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBWhereWhenHandler - deleteSingleEvent:  ", committed, dataBaseIndex);
 		}
 	}
 
@@ -1388,9 +1412,10 @@ public class HBWhereWhenHandler extends HBBusinessLayer {
 							Vector<Long> associatesAddedList,
 							Vector<Long> citationAddedList) throws HBException {
 		int dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
+		boolean committed = false;
 		// Start transaction
-		updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 		try {
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 		// Delete the assoc persons for this event
 			if (associatesAddedList.size() > 0) deleteAddedAssocs(eventTablePID, associatesAddedList);
 
@@ -1399,6 +1424,7 @@ public class HBWhereWhenHandler extends HBBusinessLayer {
 
 		// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
 
 		// Reload Result Set for person and names
 			pointOpenProject.reloadT401Persons();
@@ -1407,13 +1433,24 @@ public class HBWhereWhenHandler extends HBBusinessLayer {
 		// Reset Person Select
 			pointOpenProject.getPersonHandler().resetPersonSelect();
 
-		} catch (HBException sqle) {
-			// Role back transaction
-			updateTableData("ROLLBACK", dataBaseIndex);
-			throw new HBException(" HBWhereWhenHandler - deleteAssocCitation: " + sqle.getMessage());
+		} catch (HBException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBWhereWhenHandler - deleteAssocCitation:  " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException("\nERROR HBWhereWhenHandler - deleteAssocCitation: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBWhereWhenHandler - deleteAssocCitation:  ", committed, dataBaseIndex);
 		}
 	}
-
+	
+/**
+ * private void deleteAddedAssocs(long eventTablePID, Vector<Long> associatesAddedList)
+ * @param eventTablePID
+ * @param associatesAddedList
+ * @throws HBException
+ */
 	private void deleteAddedAssocs(long eventTablePID, Vector<Long> associatesAddedList) throws HBException {
 		ResultSet assocTableRS;
 		int dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
@@ -1440,6 +1477,13 @@ public class HBWhereWhenHandler extends HBBusinessLayer {
 		}
 	}
 
+/**
+ * private void deleteAddedCitations(long eventTablePID, String tableName, Vector<Long> citationsAddedList)
+ * @param eventTablePID
+ * @param tableName
+ * @param citationsAddedList
+ * @throws HBException
+ */
 	private void deleteAddedCitations(long eventTablePID, String tableName, Vector<Long> citationsAddedList) throws HBException {
 		ResultSet citationTableRS;
 		int dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
@@ -2501,16 +2545,16 @@ class ManageLocationNameData extends HBBusinessLayer {
  * @throws HBException
  */
 	public void updateLocationElementData(long locationNamePID) throws HBException {
-		String elementCode,selectString;
+		String elementCode, selectString;
 		long ownerRPID = 0;
 		String locationNameData = "";
-		boolean updated;
+		boolean updated, committed = false;
 
 		if (locationNameChanges.size() == 0) return;
-	// Start transaction
-		updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
-		try {
-			selectString = setSelectSQL("*", locationNameElementTable, "OWNER_RPID = " + locationNamePID);
+		selectString = setSelectSQL("*", locationNameElementTable, "OWNER_RPID = " + locationNamePID);
+	// Start transaction	
+		try {	
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			nameElementRSet = requestTableData(selectString, dataBaseIndex);
 			ownerRPID = locationNamePID;
 			for (String styleElementCode : nameStyleElementCodes) {
@@ -2548,12 +2592,17 @@ class ManageLocationNameData extends HBBusinessLayer {
 			locationNameChanges = new HashMap<>();
 	// End transaction
 			 updateTableData("COMMIT", dataBaseIndex);
-		} catch (SQLException sqle) {
-	// Roll back transaction
-			updateTableData("ROLLBACK", dataBaseIndex);
-			System.out.println("HBWhereWhenHandler - updateLocationElementData(): " + sqle.getMessage());
-			sqle.printStackTrace();
-			throw new HBException("HBWhereWhenHandler - updateLocationElementData(): " + sqle.getMessage());
+			 committed = true;
+			 
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBWhereWhenHandler - updateLocationElementData():  " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException("ERROR HBWhereWhenHandler - updateLocationElementData(): " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException("ERROR HBWhereWhenHandler - updateLocationElementData():  ", committed, dataBaseIndex);
 		}
 	}
 
@@ -2592,11 +2641,10 @@ class ManageLocationNameData extends HBBusinessLayer {
  */
 	public void createMemoRecord(String memoElement) throws HBException {
 		this.memoElement = memoElement;
+		boolean committed = false;
 
 	//	No memo element if textlength is zero
-		if (memoElement.length() == 0) {
-			return;
-		}
+		if (memoElement.length() == 0) return;
 
 		try {
 			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
@@ -2604,14 +2652,17 @@ class ManageLocationNameData extends HBBusinessLayer {
 
 		// Now commit all updated for memo
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
+			
 		} catch (HBException hbe) {
-			updateTableData("ROLLBACK", dataBaseIndex);
-			System.out.println(" HBPersonHandler - reateLocationMemoRecord error: " + hbe.getMessage());
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error HBWhereWhenHandler - createLocationMemoRecord: :  " + hbe.getMessage());
+				HB0711Logging.logWrite("ERROR HBWhereWhenHandler - createMemoRecord():  " + hbe.getMessage());
 				HB0711Logging.printStackTraceToFile(hbe);
 			}
-			throw new HBException(" HBWhereWhenHandler - reateLocationMemoRecord error: " + hbe.getMessage());
+			throw new HBException("\nERROR HBWhereWhenHandler - createMemoRecord(): " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBWhereWhenHandler - createMemoRecord():  ", committed, dataBaseIndex);
 		}
 	}
 
@@ -2624,26 +2675,28 @@ class ManageLocationNameData extends HBBusinessLayer {
  */
 	public void createLocationNameMemo(String memoElement) throws HBException {
 		this.memoElement = memoElement;
+		boolean committed = false;
 
 	//	No memo element if textlength is zero
-		if (memoElement.length() == 0) {
-			return;
-		}
-
+		if (memoElement.length() == 0) return;
+		
 		try {
 			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			nextHREMemoPID = pointHREmemo.addMemoRecord(memoElement);
 
 		// Now commit all updated for memo
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
+			
 		} catch (HBException hbe) {
-			updateTableData("ROLLBACK", dataBaseIndex);
-			System.out.println(" HBWhereWhenHandler - createLocationNameMemo error: " + hbe.getMessage());
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error HBWhereWhenHandler - createLocationNameMemo: :  " + hbe.getMessage());
+				HB0711Logging.logWrite("ERROR HBWhereWhenHandler - createLocationNameMemo: :  " + hbe.getMessage());
 				HB0711Logging.printStackTraceToFile(hbe);
 			}
-			throw new HBException(" HBWhereWhenHandler - createLocationNameMemo error: " + hbe.getMessage());
+			throw new HBException(" ERROR HBWhereWhenHandler - createLocationNameMemo: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBWhereWhenHandler - createLocationNameMemo:  ", committed, dataBaseIndex);
 		}
 	}
 
@@ -2655,20 +2708,29 @@ class ManageLocationNameData extends HBBusinessLayer {
  */
 	public void updateLocationNameMemo(String memoElement) throws HBException {
 		HREmemo pointHREmemo = new HREmemo(pointDBlayer, dataBaseIndex);
+		boolean committed = false;
 		if (memoElementPID != null_RPID) {
 			pointHREmemo.findT167_MEMOrecord(memoElement, memoElementPID);
 		} else {
-			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
-			createMemoRecord(memoElement);
 			try {
+				updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
+				createMemoRecord(memoElement);
+			
 				locationNameRS.updateLong("MEMO_RPID", nextHREMemoPID);
 				locationNameRS.updateRow();
+				
 				updateTableData("COMMIT", dataBaseIndex);
-			} catch (SQLException sqle) {
-				System.out.println(" HBWhereWhenHandler  - updateLocationNameMemo ROLLBACK: \n" + sqle.getMessage());
-				updateTableData("ROLLBACK", dataBaseIndex);
-				System.out.println(" HBWhereWhenHandler - updateLocationNameMemo: " + sqle.getMessage());
-				sqle.printStackTrace();
+				committed = true;
+				
+			} catch (HBException | SQLException hbe) {
+				if (HGlobal.writeLogs) {
+					HB0711Logging.logWrite("ERROR HBWhereWhenHandler - updateLocationNameMemo:  " + hbe.getMessage());
+					HB0711Logging.printStackTraceToFile(hbe);
+				}
+				throw new HBException(" ERROR HBWhereWhenHandler - updateLocationNameMemo: " + hbe.getMessage());
+			} finally {
+				// Rollback and reset autocommit ON
+					catchFinalException(" ERROR HBWhereWhenHandler - updateLocationNameMemo:  ", committed, dataBaseIndex);
 			}
 		}
 	}
@@ -2769,6 +2831,8 @@ class ManageLocationNameData extends HBBusinessLayer {
 		this.sortHdatePID = sortDate;
 		this.newHREMemoPID = newHREMemoPID;
 		this.locationNameChanges = personEventChanges;
+		
+		boolean committed = false;
 		nextEventRecordPID = lastRowPID(eventTable, dataBaseIndex) + 1;
 		nextEventAssocPID = lastRowPID(eventAssocTable, dataBaseIndex) + 1;
 		nextLocationRecordPID = lastRowPID(locationTable, dataBaseIndex) + 1;
@@ -2776,10 +2840,11 @@ class ManageLocationNameData extends HBBusinessLayer {
 		nextLocNameElementRecordPID = lastRowPID(locationNameElementTable, dataBaseIndex) + 1;
 		nameStyleRPID = pointLocationStyleData.
 				getNameStylePID(pointLocationStyleData.getDefaultStyleIndex());
+		selectString = setSelectSQL("*", eventTable, "");
+		
 	// Start transaction handling
-		updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
-		try {
-			selectString = setSelectSQL("*", eventTable, "");
+		try {	
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			eventTableRS = requestTableData(selectString, dataBaseIndex);
 
 		// Set up data data for eventTable
@@ -2828,20 +2893,21 @@ class ManageLocationNameData extends HBBusinessLayer {
 			locationTableRS.close();
 			locationNameTableRS.close();
 			locationNameElementTableRS.close();
+			
 		// End transaction and COMMIT
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
 			return nextEventRecordPID;
 
 		} catch (SQLException sqle) {
-			if (HGlobal.DEBUG) {
-				System.out.println(" Error HBWhereWhenHandler - addEvent/Location ROLLBACK: " + sqle.getMessage());
-			}
-			updateTableData("ROLLBACK", dataBaseIndex);
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error addEvent/Location ROLLBACK:  " + sqle.getMessage());
+				HB0711Logging.logWrite("ERROR HBWhereWhenHandler - createEventRecord: " + sqle.getMessage());
 				HB0711Logging.printStackTraceToFile(sqle);
 			}
-			throw new HBException(" Error HBWhereWhenHandler - addEvent/Location : " + sqle.getMessage());
+			throw new HBException(" ERROR HBWhereWhenHandler - createEventRecord: " + sqle.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBWhereWhenHandler - createEventRecord:  ", committed, dataBaseIndex);
 		}
 	}
 
@@ -2856,12 +2922,13 @@ class ManageLocationNameData extends HBBusinessLayer {
 		updateEventWithLocation(eventTablePID);
 		return nextLocationRecordPID;
 	}
+	
 /**
  * public void createLocationRecord()
  * @throws HBException
  */
 	public long createLocationRecord() throws HBException {
-
+		boolean committed = false;
 		nextLocationRecordPID = lastRowPID(locationTable, dataBaseIndex) + 1;
 		nextLocationNameRecordPID = lastRowPID(locationNameTable, dataBaseIndex) + 1;
 		nextLocNameElementRecordPID = lastRowPID(locationNameElementTable, dataBaseIndex) + 1;
@@ -2869,8 +2936,8 @@ class ManageLocationNameData extends HBBusinessLayer {
 				getNameStylePID(pointLocationStyleData.getDefaultStyleIndex());
 
 		// Start transaction handling
-		updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 		try {
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 		// Data for locationTable
 			selectString = setSelectSQL("*", locationTable, "");
 			locationTableRS = requestTableData(selectString, dataBaseIndex);
@@ -2902,21 +2969,29 @@ class ManageLocationNameData extends HBBusinessLayer {
 			}
 		// End transaction and COMMIT
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
 			return nextLocationRecordPID;
-		} catch (SQLException sqle) {
-			if (HGlobal.DEBUG) {
-				System.out.println(" Error HBWhereWhenHandler - addEvent/Location ROLLBACK: " + sqle.getMessage());
-			}
-			updateTableData("ROLLBACK", dataBaseIndex);
+			
+		} catch (HBException | SQLException hbe) {
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error addEvent/Location ROLLBACK:  " + sqle.getMessage());
-				HB0711Logging.printStackTraceToFile(sqle);
+				HB0711Logging.logWrite("ERROR HBWhereWhenHandler - createLocationRecord():  " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
 			}
-			throw new HBException(" Error HBWhereWhenHandler - addEvent/Location : " + sqle.getMessage());
+			throw new HBException("\nERROR HBWhereWhenHandler - createLocationRecord(): " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBWhereWhenHandler - createLocationRecord():  ", committed, dataBaseIndex);
 		}
 	}
-
+	
+/**
+ * updateEventWithLocation(long eventTablePID)
+ * @param eventTablePID
+ * @return
+ * @throws HBException
+ */
 	private long updateEventWithLocation(long eventTablePID) throws HBException {
+		boolean committed = false;
 		try {
 		// Start transaction handling
 			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
@@ -2943,17 +3018,18 @@ class ManageLocationNameData extends HBBusinessLayer {
 
 		// End transaction and COMMIT
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
 			return nextLocationRecordPID;
-		} catch (SQLException sqle) {
-			if (HGlobal.DEBUG) {
-				System.out.println(" Error HBWhereWhenHandler - addEvent/Location ROLLBACK: " + sqle.getMessage());
-			}
-			updateTableData("ROLLBACK", dataBaseIndex);
+			
+		} catch (HBException | SQLException hbe) {
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error addEvent/Location ROLLBACK:  " + sqle.getMessage());
-				HB0711Logging.printStackTraceToFile(sqle);
+				HB0711Logging.logWrite("ERROR HBWhereWhenHandler - updateEventWithLocation:  " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
 			}
-			throw new HBException(" Error HBWhereWhenHandler - addEvent/Location : " + sqle.getMessage());
+			throw new HBException("\nERROR HBWhereWhenHandler - updateEventWithLocation: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBWhereWhenHandler - updateEventWithLocation:  ", committed, dataBaseIndex);
 		}
 	}
 
@@ -2966,28 +3042,36 @@ class ManageLocationNameData extends HBBusinessLayer {
 	public void updatePersonData(boolean updateBirth, boolean updateDeath) throws HBException {
 		String selectString;
 		ResultSet personTableRS;
+		boolean committed = false;
 		int dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
 		selectString = setSelectSQL("*", personTable, "PID = " + assocPersonRPID);
-
 		try {
+		// Start transaction handling
 			personTableRS = requestTableData(selectString, dataBaseIndex);
-			if (isResultSetEmpty(personTableRS)) {
-				return;
-			}
-
+			if (isResultSetEmpty(personTableRS)) return;
+			
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 		// Continue remove data
 			personTableRS.first();
-			if (updateBirth) {
-				personTableRS.updateLong(personLocnBirthField, nextLocationRecordPID);
-			}
-			if (updateDeath) {
-				personTableRS.updateLong(personLocnDeathField, nextLocationRecordPID);
-			}
+			if (updateBirth) 
+				personTableRS.updateLong(personLocnBirthField, nextLocationRecordPID);	
+			if (updateDeath) 
+				personTableRS.updateLong(personLocnDeathField, nextLocationRecordPID);	
 			personTableRS.updateRow();
+		// End transaction and COMMIT
+			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;	
 			personTableRS.close();
-		} catch (SQLException sqle) {
-			sqle.printStackTrace();
-			throw new HBException(" HBWhereWhenHandler - removePersonHdates: " + sqle.getMessage());
+			
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBWhereWhenHandler - updatePersonData:  " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException("\nERROR HBWhereWhenHandler - updatePersonData: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException("ERROR HBWhereWhenHandler - updatePersonData:  ", committed, dataBaseIndex);
 		}
 	}
 
@@ -3295,11 +3379,13 @@ class EditEventRecord extends HBBusinessLayer {
  */
 	public void changeEventType(long eventTablePID, int selectedEventNum, int selectedRoleNum) throws HBException {
 		//System.out.println(" HBWhereWhenHandler - changeEventType: " + eventTablePID);
+		boolean committed = false;
 		int dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
 		String selectString = setSelectSQL("*", eventTable, "PID = " + eventTablePID);
+		
 	//Start transaction
-		updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 		try {
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			eventResultSet = requestTableData(selectString, dataBaseIndex);
 			eventResultSet.first();
 			eventResultSet.updateInt("EVNT_TYPE", selectedEventNum );
@@ -3307,12 +3393,59 @@ class EditEventRecord extends HBBusinessLayer {
 			eventResultSet.updateRow();
 		// Now commit all updated for event
 			updateTableData("COMMIT", dataBaseIndex);
-		} catch (SQLException sqle) {
-			updateTableData("ROLLBACK", dataBaseIndex);
-			sqle.printStackTrace();
-			throw new HBException(" HBWhereWhenHandler + changeEventType error: " + sqle.getMessage());
+			committed = true;
+			
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBWhereWhenHandler + changeEventType:  " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException(" ERROR HBWhereWhenHandler + changeEventType: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBWhereWhenHandler + changeEventType:  ", committed, dataBaseIndex);
 		}
 	}
+	
+/**
+ * public void updateAssocGUIseq(long eventPID, String tableName, Object tableAssocsData[][])
+ * @param eventPID
+ * @param tableName
+ * @param objCiteData
+ * @throws HBException
+ */
+	public void updateAssocGUIseq(long eventPID, Object[][] tableAssocs) throws HBException {
+		long assocPID;
+		ResultSet eventAssocRS;
+		String selectString;
+		dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
+		selectString = setSelectSQL("*", eventAssocTable, "EVNT_RPID = " + eventPID);
+		eventAssocRS = requestTableData(selectString, dataBaseIndex);
+		//System.out.println(" Associate Update sequence!");
+		try {
+			eventAssocRS.beforeFirst();
+			while (eventAssocRS.next()) {		
+			// Set new Sequence number for the selected associate
+				assocPID = eventAssocRS.getLong("PID");
+				//long personPID = eventAssocRS.getLong("ASSOC_RPID");
+				for (int i = 0; i < tableAssocs.length; i++)
+					if ((long)tableAssocs[i][3] == assocPID) {
+						eventAssocRS.updateInt("SEQUENCE", i);
+/*						System.out.println(" Associate Pos: " + (int)tableAssocs[i][2] 
+								+ " Name: " +  tableAssocs[i][0] 
+								+ " New Seq: " + i
+								+ " Person PID: " + personPID); */
+						break;
+					}		
+				eventAssocRS.updateRow();
+			}
+			eventAssocRS.close();
+		} catch (SQLException sqle) {
+			sqle.printStackTrace();
+			throw new HBException(" HBWhereWhenHandler - updateAssocGUIseq - " + sqle.getMessage());
+		}
+	}
+
 	
 /**
  * public void updatePrefNamePID(long e	
@@ -3330,6 +3463,7 @@ class EditEventRecord extends HBBusinessLayer {
 	
 	public void updatePrefNamePID(long tablePID, String tableName, long prefNamePID) throws HBException {
 		ResultSet eventTableRS;
+		boolean committed = false;
 		int dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
 		String selectString = setSelectSQL("*", tableName, "PID = " + tablePID);
 	//Start transaction
@@ -3339,11 +3473,20 @@ class EditEventRecord extends HBBusinessLayer {
 			eventTableRS.first();
 			eventTableRS.updateLong("PREF_NAME_RPID", prefNamePID);
 			eventTableRS.updateRow();
+	// End transaction
 			updateTableData("COMMIT", dataBaseIndex);
-		} catch (SQLException sqle) {
-			updateTableData("ROLLBACK", dataBaseIndex);
-			sqle.printStackTrace();
-			throw new HBException(" HBWhereWhenHandler + updatePrefNamePID error: " + "Table: " + tableName + "/" + sqle.getMessage());
+			committed = true;
+			
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("EERROR HBWhereWhenHandler + updatePrefNamePID error:  " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException("\nERROR HBWhereWhenHandler + updatePrefNamePID error: "
+					+ "Table: " + tableName + "/" + hbe.getMessage());
+		} finally {
+	// Rollback and reset autocommit ON
+					catchFinalException(" ERROR HBWhereWhenHandler + updatePrefNamePID error:  ", committed, dataBaseIndex);
 		}
 	}
 
@@ -3411,12 +3554,10 @@ class EditEventRecord extends HBBusinessLayer {
  */
 	public void createEventMemo(long eventTablePID, String memoElement) throws HBException {
 		this.memoElement = memoElement;
+		boolean committed = false;
 		String selectString;
 	//	No memo element if textlength is zero
-		if (memoElement.length() == 0) {
-			return;
-		}
-
+		if (memoElement.length() == 0) return;
 		try {
 			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			HREmemo pointHREmemo = new HREmemo(pointDBlayer, dataBaseIndex);
@@ -3433,15 +3574,17 @@ class EditEventRecord extends HBBusinessLayer {
 
 		// Now commit all updated for memo
 			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
+			
 		} catch (HBException | SQLException hbe) {
-			updateTableData("ROLLBACK", dataBaseIndex);
-			//System.out.println(" EditEventRecord - createEventMemo error: " + hbe.getMessage()
-			//									+ " eventPID: " + eventTablePID);
 			if (HGlobal.writeLogs) {
-				HB0711Logging.logWrite("Error EditEventRecord - createEventMemo:  " + hbe.getMessage() +  " eventPID: " + eventTablePID );
+				HB0711Logging.logWrite("ERROR EditEventRecord - createEventMemo:  " + hbe.getMessage() +  " eventPID: " + eventTablePID );
 				HB0711Logging.printStackTraceToFile(hbe);
 			}
 			throw new HBException(" EditEventRecord - createEventMemo error: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBPersonHandler - deleteEventForPerson:  ", committed, dataBaseIndex);
 		}
 	}
 
@@ -3453,20 +3596,28 @@ class EditEventRecord extends HBBusinessLayer {
  */
 	public void updateEventMemo(String memoElement) throws HBException {
 		HREmemo pointHREmemo = new HREmemo(pointDBlayer, dataBaseIndex);
+		boolean committed = false;
 		if (memoElementPID != null_RPID) {
 			pointHREmemo.findT167_MEMOrecord(memoElement, memoElementPID);
 		} else {
-			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			createEventMemo(null_RPID, memoElement);
 			try {
+				updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 				eventResultSet.updateLong("MEMO_RPID", nextHREMemoPID);
 				eventResultSet.updateRow();
+				
 				updateTableData("COMMIT", dataBaseIndex);
-			} catch (SQLException sqle) {
-				System.out.println(" HBWhereWhenHandler  - updateFromGUIMemo ROLLBACK: \n" + sqle.getMessage());
-				updateTableData("ROLLBACK", dataBaseIndex);
-				System.out.println(" HBWhereWhenHandler - updateFromGUIMemo: " + sqle.getMessage());
-				sqle.printStackTrace();
+				committed = true;
+				
+			} catch (HBException | SQLException hbe) {
+				if (HGlobal.writeLogs) {
+					HB0711Logging.logWrite("ERROR HBWhereWhenHandler - updateEventMemo: " + hbe.getMessage());
+					HB0711Logging.printStackTraceToFile(hbe);
+				}
+				throw new HBException("\nERROR  HBWhereWhenHandler - updateEventMemo: " + hbe.getMessage());
+			} finally {
+				// Rollback and reset autocommit ON
+					catchFinalException(" ERROR  HBWhereWhenHandler - updateEventMemo:  ", committed, dataBaseIndex);
 			}
 		}
 	}
@@ -3633,6 +3784,44 @@ class EditEventRecord extends HBBusinessLayer {
 		return assocDataHash.get(indexInTable);
 	}
 	
+/**
+ * public int getNextPrimNumber()	
+ * @return
+ */
+	public int getNextPrimNumber() {
+		int largetstPrimNymber = 1;
+		boolean[] usedPrimaryNumber = new boolean[assocDataHash.size() + 5];
+		for (int i = 0; i < assocDataHash.size(); i++) {
+			//System.out.println(" getNextPrimNumber(): " + assocDataHash.size() + " value: " + i);
+			usedPrimaryNumber[(int)assocDataHash.get(i)[5]] = true;
+			if ((int)assocDataHash.get(i)[5] > largetstPrimNymber) largetstPrimNymber = (int)assocDataHash.get(i)[5];
+		}
+	// Check if primary number not used return not used number
+		for (int prn = 2; prn < largetstPrimNymber; prn++) {
+			if (!usedPrimaryNumber[prn]) return prn;
+		}
+		return largetstPrimNymber + 1;
+	}
+	
+/**
+ * public int getNextSequenceNumber()	
+ * @return
+ */
+	public int getNextSequenceNumber() {
+		int largetstSequenceNymber = 0;
+		for (int i = 0; i < assocDataHash.size(); i++) {	
+			if ((int)assocDataHash.get(i)[7] > largetstSequenceNymber) largetstSequenceNymber = (int)assocDataHash.get(i)[7];
+		}
+		return largetstSequenceNymber + 1;
+	}
+	
+	
+/**
+ * public String[] getPartnerNames(long partnerTablePID)
+ * @param partnerTablePID
+ * @return
+ * @throws HBException
+ */
 	public String[] getPartnerNames(long partnerTablePID) throws HBException {
 		ResultSet partnerTableRS;
 		long priPartnerPID, secPartnerPID, selectedPersonPID;
@@ -3700,7 +3889,7 @@ class EditEventRecord extends HBBusinessLayer {
  */
 	void prepareAssociateTable(long selectedEventPID) throws HBException {
 		String selectString = null;
-		int asociateRows = 0;
+		//int asociateRows = 0;
 		ResultSet eventSelected, eventAssocSelected;
 		String langCode = HGlobal.dataLanguage;
 		Object[] assocRelationData;
@@ -3708,9 +3897,9 @@ class EditEventRecord extends HBBusinessLayer {
 		assocDataHash = new HashMap<>();
 		asociateList = new ArrayList<>();
 		String personName = "", eventRole = "";
-		int assocRows = 0, eventNumber = 0, eventRoleCode, primaryNum = 0;
+		int asociateRows = 0, assocRows = 0, eventNumber = 0, eventRoleCode, primaryNum = 0,sexNum = 0, sequenceNumber = 0;;
 		long eventTablePID, assocPersonPID, assocTablePID;
-		int sexNum = 0;
+		boolean primaryAssoc = false;
 
 		try {
 		// Get associate persons with the events in list
@@ -3724,6 +3913,8 @@ class EditEventRecord extends HBBusinessLayer {
 				assocPersonPID = eventAssocSelected.getLong("ASSOC_RPID");
 				eventRoleCode = eventAssocSelected.getInt("ROLE_NUM");
 				primaryNum = eventAssocSelected.getInt("PRIMARY_NUM");
+				primaryAssoc = eventAssocSelected.getBoolean("KEY_ASSOC");
+				sequenceNumber = eventAssocSelected.getInt("SEQUENCE");
 
 			// The focus person can also be a witness to another event
 			// if edit vitnessed event check primary assoc from event table
@@ -3733,9 +3924,9 @@ class EditEventRecord extends HBBusinessLayer {
 				eventSelected.beforeFirst();
 
 				while (eventSelected.next()) {
-					// assocRelationData interpretation
-					// 0 = assocTablePID, 1 = assocRole, 2 = assocName
-					assocRelationData = new Object[5];
+			// assocRelationData interpretation
+			// 0 = assocTablePID, 1 = assocRole, 2 = assocName
+					assocRelationData = new Object[8];
 					eventNumber = eventSelected.getInt("EVNT_TYPE");
 					eventRole = pointLibraryResultSet.getRoleName(eventRoleCode,
 						  			eventNumber,
@@ -3748,9 +3939,13 @@ class EditEventRecord extends HBBusinessLayer {
 										+ " Name: " + personName + " Role: " + eventRole);
 			   // Mark Pn in associate table
 					if (primaryNum > 1) eventRole = eventRole.trim() + " [P" + primaryNum + "]";
-					Object[] asociates = new String[2];
+					Object[] asociates = new Object[4];
+					
 					asociates[0] = " " + personName.trim();
 					asociates[1] = " " + eventRole.trim();
+					//asociates[2] = sequenceNumber;
+					asociates[2] = assocRows;
+					asociates[3] = assocTablePID;
 					asociateList.add(asociates);
 
 					assocRelationData[0] = assocTablePID;
@@ -3758,21 +3953,40 @@ class EditEventRecord extends HBBusinessLayer {
 					assocRelationData[2] = personName.trim();
 					assocRelationData[3] = sexNum;
 					assocRelationData[4] = eventTablePID;
-			
+					assocRelationData[5] = primaryNum;
+					assocRelationData[6] = primaryAssoc;
+					assocRelationData[7] = sequenceNumber;
 					assocDataHash.put(assocRows, assocRelationData);
+					//assocDataHash.put(sequenceNumber, assocRelationData);
 					assocRows++;
 				}
 			}
 
 		// Set number of rows in asscociate table
-			asociateRows = asociateRows + assocRows;
-			associateTable = new Object[asociateRows][2];
+			
+			asociateRows = assocRows;
+			//System.out.println(" Associate table setup:");
+			String [] sortSequence = new String[asociateRows];
+			associateTable = new Object[asociateRows][4];
 			for (int i = 0; i < asociateRows; i++) {
 				associateTable[i][0] = asociateList.get(i)[0];
 				associateTable[i][1] = asociateList.get(i)[1];
+				associateTable[i][2] = asociateList.get(i)[2];
+				associateTable[i][3] = asociateList.get(i)[3];
+				sortSequence[i] = "" + assocDataHash.get(i)[7];
+/*				System.out.println(" Associate Pos: " + associateTable[i][2] + " - Name: "  
+													  + ((String) associateTable[i][0]).trim() 
+													  + " Sequence: " + sortSequence[i]); */
+			}
+	
+			// Setup sort index
+			int [] rowsSorted = pointLibraryBusiness.sorter.sort(sortSequence);
+
+			if (asociateRows > 0) {
+				associateTable = sortTable(associateTable, rowsSorted);
 			}
 		} catch (SQLException sqle) {
-			throw new HBException("SQL exception: " + sqle.getMessage()
+			throw new HBException(" HBWhereWhenHandler - PrepareAssociateTable - SQL exception: " + sqle.getMessage()
 						+ "\nSQL string: " + selectString);
 		}
 	}
@@ -3781,7 +3995,9 @@ class EditEventRecord extends HBBusinessLayer {
  * createAssocTableRow()
  * @throws HBException
  */
-	public long createAssocTableRow(int roleNumber, long personPID) throws HBException {
+	public long createAssocTableRow(int roleNumber, long personPID, 
+			boolean primAssoc, int pimaryNumber, int sequenceNumb) throws HBException {
+		boolean committed = false;
 		ResultSet assocTableRS = null;
 		String selectString;
 		long nextAssocTablePID = lastRowPID(eventAssocTable, dataBaseIndex) + 1;
@@ -3792,22 +4008,27 @@ class EditEventRecord extends HBBusinessLayer {
 		assocTableRS = requestTableData(selectString, dataBaseIndex);
 		try {
 			if (!isResultSetEmpty(assocTableRS)) throw new HBException("### Duplicate person role!");
-		} catch (SQLException sqle) {
-			System.out.println(" createAssocTableRow - isResultSetEmpty error!");
-			sqle.printStackTrace();
-			throw new HBException(" createAssocTableRow - isResultSetEmpty error!");
+		// Add associate table row
+			selectString = setSelectSQL("*", eventAssocTable, "");
+			assocTableRS = requestTableData(selectString, dataBaseIndex);
+			assocPersonPID = personPID;
+			assocEventPID = eventTablePID;
+			addToT451_EVNT_ASSOC(assocTableRS, nextAssocTablePID, roleNumber, primAssoc, pimaryNumber, sequenceNumb);
+		// End transaction
+			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
+			return nextAssocTablePID;
+			
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBWhereWhenHandler - createAssocTableRow:  " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException("ERROR HBWhereWhenHandler - createAssocTableRow: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBWhereWhenHandler - createAssocTableRow:  ", committed, dataBaseIndex);
 		}
-
-	// Add associate table row
-		selectString = setSelectSQL("*", eventAssocTable, "");
-		assocTableRS = requestTableData(selectString, dataBaseIndex);
-		assocPersonPID = personPID;
-		assocEventPID = eventTablePID;
-		addToT451_EVNT_ASSOC(assocTableRS, nextAssocTablePID, roleNumber);
-
-	// Reset Update event
-		//pointOpenProject.getWhereWhenHandler().resetUpdateEvent(pointOpenProject);
-		return nextAssocTablePID;
 	}
 
 /**
@@ -3817,13 +4038,12 @@ class EditEventRecord extends HBBusinessLayer {
  * @param roleNumber
  * @throws HBException
  */
-	private void addToT451_EVNT_ASSOC(ResultSet hreTable, long nextAssocTablePID, int roleNumber) throws HBException {
+	private void addToT451_EVNT_ASSOC(ResultSet hreTable, long nextAssocTablePID, int roleNumber,
+				boolean primAssoc, int pimaryNumber, int sequenceNumb) throws HBException {
 		if (HGlobal.DEBUG) {
 			System.out.println("Start - addToT451_EVNT_ASSOC PID: "
 								+ nextAssocTablePID);
 		}
-		// Start transaction
-		   updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 		try {
 		// moves cursor to the insert row
 			hreTable.moveToInsertRow();
@@ -3833,24 +4053,20 @@ class EditEventRecord extends HBBusinessLayer {
 			hreTable.updateInt("ASSOC_BASE_TYPE", 1);
 			hreTable.updateLong("ASSOC_RPID", assocPersonPID);
 			hreTable.updateLong("EVNT_RPID", assocEventPID);
-			hreTable.updateBoolean("KEY_ASSOC", false);
+			hreTable.updateBoolean("KEY_ASSOC", primAssoc);
 			hreTable.updateInt("ROLE_NUM", roleNumber);
-			hreTable.updateInt("SEQUENCE", 1);
+			hreTable.updateInt("SEQUENCE", sequenceNumb);
 			hreTable.updateLong("MEMO_RPID", null_RPID);
-			hreTable.updateInt("PRIMARY_NUM", 1);
+			hreTable.updateInt("PRIMARY_NUM", pimaryNumber);
 			hreTable.updateLong("PREF_NAME_RPID", null_RPID);
 		//Insert row
 			hreTable.insertRow();
-		// End transaction
-			   updateTableData("COMMIT", dataBaseIndex);
+	
 		} catch (SQLException sqle) {
-			// Roll back transaction
-			   updateTableData("ROLLBACK", dataBaseIndex);
-			if (HGlobal.DEBUG) {
-				System.out.println("HBPersonHandler - addToT451_EVNT_ASSOC - error: "
-						+ sqle.getMessage());
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBPersonHandler - addToT451_EVNT_ASSOC:  " + sqle.getMessage());
+				HB0711Logging.printStackTraceToFile(sqle);
 			}
-			sqle.printStackTrace();
 			throw new HBException("HBPersonHandler - addToT451_EVNT_ASSOC - error: "
 					+ sqle.getMessage());
 		}
@@ -3864,16 +4080,34 @@ class EditEventRecord extends HBBusinessLayer {
  * @return
  * @throws HBException
  */
-	public long updateAssocTableRow(long assocTablePID, int roleNumber) throws HBException {
+	public long updateAssocTableRow(long assocTablePID, int roleNumber, boolean primAssoc, int pimaryNumber, int sequenceNumb) throws HBException {
+		boolean committed = false;
 		ResultSet assocTableRS = null;
 		String selectString;
 		selectString = setSelectSQL("*", eventAssocTable, "PID = " + assocTablePID);
-		assocTableRS = requestTableData(selectString, dataBaseIndex);
-		updateT451_EVNT_ASSOC(assocTableRS, roleNumber, 1);
-
-	// Reset Update event
-		//pointOpenProject.getWhereWhenHandler().resetUpdateEvent(pointOpenProject);
-		return assocTablePID;
+		try {
+			// Start transaction
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
+			assocTableRS = requestTableData(selectString, dataBaseIndex);
+			updateT451_EVNT_ASSOC(assocTableRS, roleNumber, primAssoc, pimaryNumber, sequenceNumb);
+		// End transaction
+			updateTableData("COMMIT", dataBaseIndex);
+			committed = true;
+	
+		// Reset Update event
+			//pointOpenProject.getWhereWhenHandler().resetUpdateEvent(pointOpenProject);
+			return assocTablePID;
+			
+		} catch (HBException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBWhereWhenHandler - updateAssocTableRow:  " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException("ERROR HBWhereWhenHandler- updateAssocTableRow: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBWhereWhenHandler - updateAssocTableRow:  ", committed, dataBaseIndex);
+		}
 	}
 
 /**
@@ -3882,28 +4116,27 @@ class EditEventRecord extends HBBusinessLayer {
  * @param hreTable
  * @throws HCException
  */
-	private void updateT451_EVNT_ASSOC(ResultSet hreTable, int roleNumber, int sequence) throws HBException {
-		if (HGlobal.DEBUG) {
-			System.out.println("Start - updateT451_EVNT_ASSOC Role: " + roleNumber);
-		}
-		// Start transaction
-		   updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
+	private void updateT451_EVNT_ASSOC(ResultSet hreTable, int roleNumber, 
+						boolean primAssoc, int pimaryNumber, int sequenceNumb) throws HBException {
+		if (HGlobal.DEBUG) 
+			System.out.println(" UpdateT451_EVNT_ASSOC Role: " + roleNumber + " Prim: " + primAssoc + " Seq: " + sequenceNumb);
+		
 		try {
 		// moves cursor to the insert row
 			hreTable.first();
 
 			hreTable.updateInt("ROLE_NUM", roleNumber);
-			hreTable.updateInt("SEQUENCE", sequence);
+			hreTable.updateInt("SEQUENCE", sequenceNumb);
+			
+			if (primAssoc) hreTable.updateInt("PRIMARY_NUM", pimaryNumber);
+			else hreTable.updateInt("PRIMARY_NUM", 0);
+			
+			hreTable.updateBoolean("KEY_ASSOC", primAssoc);
 
 		//Insert row
 			hreTable.updateRow();
 
-		// End transaction
-		   updateTableData("COMMIT", dataBaseIndex);
-
 		} catch (SQLException sqle) {
-			// Roll back transaction
-			   updateTableData("ROLLBACK", dataBaseIndex);
 			if (HGlobal.DEBUG) {
 				System.out.println("HBPersonHandler - updateT451_EVNT_ASSOC - error: "
 						+ sqle.getMessage());
@@ -3951,14 +4184,15 @@ class EditEventRecord extends HBBusinessLayer {
  * @throws HBException
  */
 	private void updateParentTableEvnt(long selectedPersonPID,long newEventPID ) throws HBException {
+		boolean committed = false;
 		ResultSet parentTableRS = null;
 		String selectString;
 		long eventRPID;
 		selectString = setSelectSQL("*", personParentTable, "PERSON_RPID = " + selectedPersonPID);
-		parentTableRS = requestTableData(selectString, dataBaseIndex);
-	//Start transaction
-		updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 		try {
+			//Start transaction
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
+			parentTableRS = requestTableData(selectString, dataBaseIndex);
 			parentTableRS.beforeFirst();
 			while (parentTableRS.next()) {
 				eventRPID = parentTableRS.getLong("EVNT_RPID");
@@ -3968,12 +4202,17 @@ class EditEventRecord extends HBBusinessLayer {
 			}
 	//End transaction
 			updateTableData("COMMIT", dataBaseIndex);
-		} catch (SQLException sqle) {
-	//Roll back transaction
-			updateTableData("ROLLBACK", dataBaseIndex);
-			System.out.println(" updateParentTableEvntTable error: " + sqle.getMessage());
-			sqle.printStackTrace();
-			throw new HBException(" updateParentTableEvnt error: " + sqle.getMessage());
+			committed = true;
+			
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBWhereWhenHandler - updateParentTableEvnt:  " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException(" ERROR HBWhereWhenHandler - updateParentTableEvnt: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBWhereWhenHandler - updateParentTableEvnt:  ", committed, dataBaseIndex);
 		}
 	}
 
@@ -3984,24 +4223,30 @@ class EditEventRecord extends HBBusinessLayer {
  * @throws HBException
  */
 	public void updateEventPartnerTable(long partnerTablePID, long newEventRecordPID) throws HBException {
+		boolean committed = false;
 		ResultSet partnerTableRS = null;
 		String selectString;
 		selectString = setSelectSQL("*", personPartnerTable, "PID = " + partnerTablePID);
-		partnerTableRS = requestTableData(selectString, dataBaseIndex);
-	//Start transaction
-		updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 		try {
+		//Start transaction
+			updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
+			partnerTableRS = requestTableData(selectString, dataBaseIndex);
 			partnerTableRS.first();
 			partnerTableRS.updateLong("EVNT_RPID", newEventRecordPID);
 			partnerTableRS.updateRow();
 	//End transaction
 			updateTableData("COMMIT", dataBaseIndex);
-		} catch (SQLException sqle) {
-	//Roll back transaction
-			updateTableData("ROLLBACK", dataBaseIndex);
-			System.out.println(" updateEventPartnerTable error: " + sqle.getMessage());
-			sqle.printStackTrace();
-			throw new HBException(" updateEventPartnerTable error: " + sqle.getMessage());
+			committed = true;
+			
+		} catch (HBException | SQLException hbe) {
+			if (HGlobal.writeLogs) {
+				HB0711Logging.logWrite("ERROR HBWhereWhenHandler -  updateEventPartnerTable: " + hbe.getMessage());
+				HB0711Logging.printStackTraceToFile(hbe);
+			}
+			throw new HBException("\nERROR HBWhereWhenHandler - updateEventPartnerTable: " + hbe.getMessage());
+		} finally {
+		// Rollback and reset autocommit ON
+			catchFinalException(" ERROR HBWhereWhenHandler - updateEventPartnerTable:  ", committed, dataBaseIndex);
 		}
 	}
 } // End class EditEventRecord

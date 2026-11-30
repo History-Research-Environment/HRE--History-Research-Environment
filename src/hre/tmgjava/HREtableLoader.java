@@ -43,6 +43,9 @@ package hre.tmgjava;
  * 			  2026-07-04 - Renamed to HREtableLoader in build 34 (N. Tolleshaug)
  * 			  2026-07-04 - Removed in B34 all databse updates from B33 (N. Tolleshaug)
  * 			  2026-08-18 - Added fields for NAMEREC import (N. Tolleshaug)
+ * 			  2026-11-10 - UPDATE T162_NAME_STYLE_OUTPUT SET OUT_ELEMNT_CODES='5000|5200#,|5700#,|3000|' 
+ * 				           WHERE PID =1000000000000004; (N. Tolleshaug)
+ * 			  2026-11-29 - Modified T126 to store dataset name and dcomment from D.dbf (N. Tolleshaug)
  *********************************************************************************/
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -84,8 +87,17 @@ public class HREtableLoader {
 	// Update table T126 - IS_IMPORTED
 			updateTableInBase("T126_PROJECTS", "UPDATE", "SET IS_IMPORTED = TRUE WHERE PROJECT_CODE = 1");
 			
+	// Update table T126 - DEF_NAMESTYLE_RPID and DEF_LOCNTSTYLE_RPID
+			updateTableInBase("T126_PROJECTS", "ALTER TABLE", "RENAME COLUMN DEF_NAMESTYLE_RPID TO DATASET_NAME;");
+			updateTableInBase("T126_PROJECTS", "ALTER TABLE", "ALTER COLUMN DATASET_NAME TYPE VARCHAR(100);");
+			updateTableInBase("T126_PROJECTS", "ALTER TABLE", "RENAME COLUMN DEF_LOCNTSTYLE_RPID TO DCOMMENT_RPID;");
+			
 	// Set boolean IS_OWNER in T131
 			updateTableInBase("T131_USER", "UPDATE", "SET IS_OWNER = TRUE WHERE PID = 1000000000000001");
+			
+	//UPDATE T162_NAME_STYLE_OUTPUT SET OUT_ELEMNT_CODES='5000|5200#,|5700#,|3000|' WHERE PID =1000000000000004;		
+			updateTableInBase("T162_NAME_STYLE_OUTPUT", 
+					"UPDATE", "SET OUT_ELEMNT_CODES='5000|5200#,|5700#,|3000|' WHERE PID =1000000000000004");
 			
 	// Add LOCAL_TYPE to T168		
 			alterColumnInTable("T168_SENTENCE_SET","LOCAL_TYPE","SMALLINT");	

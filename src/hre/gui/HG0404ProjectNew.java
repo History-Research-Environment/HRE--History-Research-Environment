@@ -23,6 +23,7 @@ package hre.gui;
  *			  2021-09-29 Remove server login button, etc as cannot create new remote DB (D Ferguson)
  * v0.03.0031 2024-08-15 Make suucessful create msg always visible, on top (D Ferguson)
  * 			  2024-11-29 Replace JoptionPane 'null' locations with 'contents' (D Ferguson)
+ * v0.05.0034 2026-11-07 Use new Project ame as default new filename (D Ferguson)
  ********************************************************************************************/
 
 import java.awt.Color;
@@ -60,7 +61,7 @@ import net.miginfocom.swing.MigLayout;
 /**
  * Project New
  * @author R Thompson
- * @version v0.01.0026
+ * @version v0.05.0034
  * @since 2019-07-21
  */
 
@@ -188,7 +189,7 @@ public class HG0404ProjectNew extends HG0450SuperDialog {
 			public void actionPerformed(ActionEvent arg0) {
 				btn_Browse.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
 				HG0577FileChooser chooseFile = new HG0577FileChooser(pointProHand.pointLibraryBusiness.
-						setUpFileOpenChooser(HGlobal.pathHRElocation,HGlobal.defDatabaseEngine));
+						setUpFileOpenChooser(HGlobal.pathHRElocation,newProjectName, HGlobal.defDatabaseEngine));
 				chooseFile.setModalityType(ModalityType.APPLICATION_MODAL);
 				Point xy = btn_Browse.getLocationOnScreen();       // Gets chooser button location on screen
 				chooseFile.setLocation(xy.x, xy.y);     		   // Sets screen top-left corner relative to that

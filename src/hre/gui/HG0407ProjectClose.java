@@ -39,6 +39,7 @@ package hre.gui;
  * 			  2024-11-30 Replace JoptionPane 'null' locations with 'contents' (D Ferguson)
  * v0.04.0032 2026-01-02 Logged catch block actions (D Ferguson)
  * v0.05.0033 2026-06-11 Remove Cancel confirmation msg (D Ferguson)
+ * v0.05.0034 2026-11-16 Populate Project Summary table with all data (D Ferguson)
  **********************************************************************************************
  * NOTES for incomplete functionality
  ************************************************
@@ -87,7 +88,7 @@ import net.miginfocom.swing.MigLayout;
 /**
  * Project Close
  * @author R Thompson
- * @version v0.05.0033
+ * @version v0.05.0034
  * @since 2019-02-25
  */
 
@@ -216,24 +217,33 @@ public class HG0407ProjectClose extends HG0450SuperDialog {
 			public void actionPerformed(ActionEvent arg0) {
                 int[] selectedRow = table_Projects.getSelectedRows();
                 String [][] summaryData = null;
+                int[] tableCount = null;
 				for (int i = 0; i < selectedRow.length; i++) {
 					String selectedProjectName = (String) table_Projects.getValueAt(selectedRow[i], 0);
 					try {
+						// Get Project descriptive data
 						summaryData = pointProHand.getSummaryOpenProjectAction(selectedProjectName);
+						// Get Project data counts
+						int index = pointProHand.getOpenProjectByName(selectedProjectName);
+						tableCount = pointProHand.getProjectTableCounts(index);
 					} catch (HBException hbe) {
 						JOptionPane.showMessageDialog(contents, HG0407Msgs.Text_28
 								+  hbe.getMessage(), HG0407Msgs.Text_29,JOptionPane.ERROR_MESSAGE);
 						if (HGlobal.writeLogs) {
-							HB0711Logging.logWrite("ERROR: in HG0407 project summary error " + hbe.getMessage()); //$NON-NLS-1$
+							HB0711Logging.logWrite("ERROR: in HG0407 project summary data error " + hbe.getMessage()); //$NON-NLS-1$
 							HB0711Logging.printStackTraceToFile(hbe);
 						}
 					}
 				}
 				if (summaryData != null) {
+					// Move the tableCount data into the summaryData as Strings
+					for (int i = 0; i < tableCount.length; i++) {
+						summaryData[i+9][1] = String.valueOf(tableCount[i]);
+					}
 					HG0414ProjectSummary summscreen = new HG0414ProjectSummary(summaryData);
 					summscreen.setModalityType(ModalityType.APPLICATION_MODAL);
-					Point xy = btn_Summary.getLocationOnScreen();          	  // Gets Summary button location on screen
-					summscreen.setLocation(xy.x + 50, xy.y);     			  // Sets Summary screen top-left corner relative to that
+					Point xy = btn_Summary.getLocationOnScreen();        // Gets Summary button location on screen
+					summscreen.setLocation(xy.x + 50, xy.y-100);     	 // Sets Summary screen top-left corner relative to that
 					summscreen.setVisible(true);
 				} else if (HGlobal.writeLogs) HB0711Logging.logWrite("Result: in HG0407 Summary data is null"); //$NON-NLS-1$
 			}

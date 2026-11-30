@@ -21,6 +21,8 @@ package hre.bila;
  * 			  2026-08-17 Add ability to return PID of clicked area of display (ChatGPT)
  * 			  2026-08-20 Moved in all Relation handling methods from HG0506ManagePerson (D Ferguson)
  * 			  2026-10-04 Add parameter to relationshipPanel to turn on/off click action (D Ferguson)
+ * 			  2026-11-27 Claude report 2026-11-21 - C1. Autocommit not reset to ON (N. Tolleshaug)
+ * 			  2026-11-28 Claude report 2026-11-21 - C1. updated error handling (N. Tolleshaug)
  ************************************************************************************************/
 
 import java.awt.BasicStroke;
@@ -93,14 +95,16 @@ public class HBRelationHandler extends HBBusinessLayer {
  * @throws HBException
  */
 	  public void recalcRelationsT401(long focusPersonPID) throws HBException {
+		  boolean committed = false;
 		  long personTablePID;
 		  int T401_RELATE1, T401_RELATE2, T401_RELATE3, T401_RELATE4;
 		  boolean updateT401 = true; // Controls update of T401
 		  pointT401_PERSONS =  pointOpenProject.getT401Persons();
 		  int dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
-		  // Start transaction
-		  updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
+		  
+		  // Start transaction 
 		  try {
+			  updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
 			  pointT401_PERSONS.beforeFirst();
 			  while (pointT401_PERSONS.next()) {
 				  personTablePID = pointT401_PERSONS.getLong("PID");
@@ -144,13 +148,16 @@ public class HBRelationHandler extends HBBusinessLayer {
 
 		// End transaction
 			  updateTableData("COMMIT", dataBaseIndex);
-		  } catch (SQLException sqle) {
-		 // Roll back transaction
-			  updateTableData("ROLLBACK", dataBaseIndex);
+			  committed = true;
+		  } catch (HBException | SQLException hbe) {
 			  if (HGlobal.writeLogs) {
-				  HB0711Logging.logWrite("ERROR: in recalcRelationsT401 " + sqle.getMessage());	//$NON-NLS-1$
-				  HB0711Logging.printStackTraceToFile(sqle);
+				  HB0711Logging.logWrite("ERROR HBRelationHandler in recalcRelationsT401 " + hbe.getMessage());	//$NON-NLS-1$
+				  HB0711Logging.printStackTraceToFile(hbe);
 			  }
+			  throw new HBException("ERROR HBRelationHandler in recalcRelationsT401  " + hbe.getMessage());
+		  } finally {
+		// Rollback and reset autocommit ON
+				catchFinalException(" ERROR:HBRelationHandler in recalcRelationsT401: ", committed, dataBaseIndex);
 		  }
 	  }
 
@@ -159,13 +166,16 @@ public class HBRelationHandler extends HBBusinessLayer {
    * @throws HBException
    */
   	  public void clearRelationDataInT401() throws HBException {
+  		  boolean committed = false;
   		  pointT401_PERSONS =  pointOpenProject.getT401Persons();
   		  int dataBaseIndex = pointOpenProject.getOpenDatabaseIndex();
-  	// Start transaction
-  		  updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
+
   	// Set focus person in T126 to null_RPID
   		  pointOpenProject.setFocusPersonPID(null_RPID);
+  		  
+  	 // Start transaction
   		  try {
+  			  updateTableData("SET AUTOCOMMIT OFF;", dataBaseIndex);
   			  pointT401_PERSONS.beforeFirst();
   			  while (pointT401_PERSONS.next()) {
   				  pointT401_PERSONS.updateInt("RELATE1", 0);
@@ -177,13 +187,16 @@ public class HBRelationHandler extends HBBusinessLayer {
 
   		// End transaction
   			  updateTableData("COMMIT", dataBaseIndex);
-  		  } catch (SQLException sqle) {
-  		// Roll back transaction
-  				updateTableData("ROLLBACK", dataBaseIndex);
-  				if (HGlobal.writeLogs) {
-  					HB0711Logging.logWrite("ERROR: in clearRelationsInT401 " + sqle.getMessage());	//$NON-NLS-1$
-  					HB0711Logging.printStackTraceToFile(sqle);
-  				}
+  			  committed = true;
+  		  } catch (HBException | SQLException hbe) {
+				if (HGlobal.writeLogs) {
+					HB0711Logging.logWrite("ERROR HBRelationHandler in clearRelationsInT401 " + hbe.getMessage());	//$NON-NLS-1$
+					HB0711Logging.printStackTraceToFile(hbe);
+				}
+				throw new HBException("ERROR HBRelationHandler in clearRelationsInT401  " + hbe.getMessage());
+  		  } finally {
+  		// Rollback and reset autocommit ON
+  			  catchFinalException(" ERROR HBRelationHandler in clearRelationsInT401 ", committed, dataBaseIndex);
   		  }
   	  }
 

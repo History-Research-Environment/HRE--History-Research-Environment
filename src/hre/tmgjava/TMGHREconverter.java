@@ -68,6 +68,7 @@ package hre.tmgjava;
  * v0.05.0034 2026-07-04 - Updated database version check for Build 34 (N. Tolleshaug)
  * 			  2026-07-04 - Updated database version to new build if DB changed (N. Tolleshaug)
  * 			  2026-07-20 - Handle PJC filename case correctly for Linux OS's (D Ferguson)
+ * 			  2026-11-26 - Update of messages from PassSupport and D.dbf processing (N. Tolleshaug)
  ******************************************************************************************
  * NOTES
  ******************************************************************************************/
@@ -302,13 +303,14 @@ public class TMGHREconverter extends SwingWorker<String, String> {
 			processMonitor.setContextOfAction("\n Start converting TMG to HRE");
 			generateTMGtables();
 
-	// Locate TMG native language
+	// Locate TMG native language	
 			tmgNativeLang = locateTMGlanguage();
+			processMonitor.setContextOfAction(" Search for native languge in E.dbf");
 			processMonitor.setContextOfAction(" *** TMG native language: " + tmgNativeLang);
 			System.out.println(" HRE language set to: " + tmgNativeLang);
 
 	// Generate HRE Tables;
-			processMonitor.setContextOfAction(" Loading HRE tables ");
+			processMonitor.setContextOfAction(" Loading HRE database tables ");
 			generateHREtables();
 
     // Check DDL version
@@ -342,7 +344,9 @@ public class TMGHREconverter extends SwingWorker<String, String> {
 
 	// Set up memo handler
 			pointHREmemo = new HREmemo(hreLoader.getDataBasePointer());
-			pointSourcePass = new TMGpass_Source(hreLoader.getDataBasePointer(), ruleSet);
+			
+	// Preload TMGpass_Source to enable update of data from TMGpass_Events
+		    pointSourcePass = new TMGpass_Source(hreLoader.getDataBasePointer(), ruleSet);
 
 	// SUPPORT pass
 			passSupportData();
@@ -603,7 +607,7 @@ public class TMGHREconverter extends SwingWorker<String, String> {
 			tmgLoader.loadTmgEventTables(false);
 			TMGtableData tmgEtable = TMGglobal.tmg_E_table;
 			int nrOftmg$Rows = tmgEtable.getNrOfRows();
-			// Extract [LANGUAGE= settings in E.dbf into List of possible languages
+		// Extract [LANGUAGE= settings in E.dbf into List of possible languages
 			for (int index = 0; index < nrOftmg$Rows; index++) {
 				wsentance = HREmemo.returnStringContent(tmgEtable.getValueString(index,"WSENTENCE"));
 				if (wsentance.trim().length() > 20) {
@@ -643,7 +647,7 @@ public class TMGHREconverter extends SwingWorker<String, String> {
  * @throws HCException
  */
 	private void generateTMGtables() throws HCException {
-		setStatusMessage(" Loading TMG dataset table");
+		setStatusMessage(" Initiate TMG table loader");
 		tmgLoader = new TMGloader(this, tmgFolderPath, tmgProjectName);
 		processMonitor.setProgress(0);
 	}
@@ -666,16 +670,16 @@ public class TMGHREconverter extends SwingWorker<String, String> {
 	}
 
 	private void passSupportData() throws HCException {
-		setStatusMessage("** Support pass - HRE name table processing");
+		setStatusMessage("** Support pass - HRE style/flag table processing");
 
 		if (HGlobal.writeLogs)
-			HB0711Logging.logWrite("MESSAGE: - Support pass - HRE name table processing");
-		setStatusMessage(" Loading TMG style tables");
+			HB0711Logging.logWrite("MESSAGE: - Support pass - HRE style/flag table processing");
 		tmgLoader.loadTmgSupportTables();
-		timeReport("load TMG style tables");
+		timeReport("Load TMG style tables");
 		HREdatabaseHandler pointDB = hreLoader.getDataBasePointer();
 		try {
 			pointSupportPass = new TMGpass_Support(pointDB);
+			pointSupportPass.processDataSettoHRE(this); 
 			pointSupportPass.updateProject(pointDB, pjcData[10]);
 			setStatusMessage(" Updating HRE T16X_NAME_STYLES");
 			pointSupportPass.addNameStyleToHRE(this);
@@ -877,6 +881,7 @@ public class TMGHREconverter extends SwingWorker<String, String> {
 		tmgLoader.loadTmgSourceTables();
 		timeReport("load TMG Source tables");
 		try {
+
 		// Copy TMG source tables
 			pointSourcePass.initSourceTables(); // from TMG A, M, R, S, U, W tables
 		// Import Source tables

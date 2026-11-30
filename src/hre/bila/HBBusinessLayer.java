@@ -34,8 +34,9 @@ package hre.bila;
  * 			  2025-09-01 - Added remaining source/evidence tables (D Ferguson)
  * 			  2026-01-27 - Rearranged code (N. Tolleshaug)
  * v0.05.0034 2026-07-03 - Removed test if (dBversion.contains("V23")) (N. Tolleshaug)
+ * 		      2026-11-23 - Fix line 732  - A9. HRE Build 34 Claude report 2026-11-21 (N. Tolleshaug)
+ * 			  2026-11-26 - Added catchFinalException(methodName, committed, dataBaseIndex) (N. Tolleshaug)
  ******************************************************************************************/
-
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
@@ -50,7 +51,7 @@ import hre.dbla.HDDatabaseLayer;
 import hre.dbla.HDException;
 import hre.gui.HG0401HREMain;
 import hre.gui.HGlobal;
-//import hre.tmgjava.HCException;
+
 
 
 /**
@@ -536,6 +537,35 @@ public class HBBusinessLayer  {
 			throw new HBException("Update table data error: \n" + hde.getMessage());
 		}
 	}
+	
+/**
+ * catchFinalException(String methodName, boolean committed, int dataBaseIndex) 	
+ * @param methodName
+ * @param committed
+ * @param dataBaseIndex
+ */
+	public void catchFinalException(String methodName, boolean committed, int dataBaseIndex) {
+    // Roll back on ANY failure (including runtime exceptions), then restore auto-commit
+	    if (!committed) {
+	        try { 
+	        	updateTableData("ROLLBACK", dataBaseIndex); 
+	    	} catch (HBException hbe) {
+	            if (HGlobal.writeLogs) {
+	            	HB0711Logging.logWrite(methodName + " ROLLBACK failed: " + hbe.getMessage());
+	            	HB0711Logging.printStackTraceToFile(hbe);
+	            }
+	        }
+	    }
+	    
+	    try { 
+	    	updateTableData("SET AUTOCOMMIT ON;", dataBaseIndex); 
+	    } catch (HBException hbe) {
+	        if (HGlobal.writeLogs) {
+	        	HB0711Logging.logWrite(methodName + " SET AUTOCOMMIT ON failed: " + hbe.getMessage());
+	        	HB0711Logging.printStackTraceToFile(hbe);
+	        }
+	    }
+	}
 
 
 /**
@@ -727,9 +757,9 @@ public class HBBusinessLayer  {
 
   		char separator = '.';
   		String displayDate = "", dayMonth = "", mainYears = "", month = "", day = "";
+  		
   	// Test for problems
-  		//if (mainDetails.length() == 1 || mainDetails == null) return " Error details - MainYear = " + mainYear;
-  		if (mainDetails.length() == 1 || mainDetails == null) {
+  		if ( mainDetails == null || mainDetails.length() == 1 ) { // Fix A9 -HRE Build 34 Claude report 2026-11-21
 			return "";
 		}
   	// extract month

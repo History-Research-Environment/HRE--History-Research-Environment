@@ -21,6 +21,7 @@ package hre.gui;
  * v0.04.0032 2026-01-20 Log all catch blocks and other msgs (D Ferguson)
  * v0.05.0034 2026-08-17 Modified for handling preferred name (N.Tolleshaug)
  * 			  2026-08-23 Updated for save preferred event name (N.Tolleshaug)
+ * 			  2026-11-04 Handling of sorting assoc according to sequence number(N. Tolleshaug)
  *******************************************************************************
  * NOTES for incomplete functionality:
  * NOTE08 need to check that Min# of Key_Assoc have been selected before saving
@@ -146,7 +147,7 @@ public class HG0547UpdateEvent extends HG0547EditEvent {
 				// Check if changes in GUI
 					if (locationChanged || changedLocationNameStyle || startDateOK || sortDateOK
 										|| memoEdited || changeEventType || citationOrderChanged
-										|| changedPrefName) {
+										|| associateOrderChanged || changedPrefName) {
 					// Crate or update hdate
 						if (startDateOK)
 							pointWhereWhenHandler.
@@ -181,7 +182,12 @@ public class HG0547UpdateEvent extends HG0547EditEvent {
 					// but only if more than 1 citation left in table
 						if (citationOrderChanged && objEventCiteData.length > 1)
 								pointCitationSourceHandler.updateCiteGUIseq(eventPID, "T450", objEventCiteData);	//$NON-NLS-1$
-
+						
+						if (associateOrderChanged) {							
+							pointWhereWhenHandler.updateAssocGUIseq(eventPID, tableAssocsData);
+							//resetAssociateTable(null_RPID); // 14.11.2026 NTo
+						}
+							
 					// update prefName for event and partner
 						if (changedPrefName) 
 							if (partnerEvent) 
